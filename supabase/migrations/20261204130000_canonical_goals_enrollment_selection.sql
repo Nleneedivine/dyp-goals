@@ -158,6 +158,37 @@ begin
 
   get diagnostics v_linked = row_count;
 
+  -- If an account was previously linked to a rejected/wrong-path duplicate,
+  -- move that account association to the canonical row. Submission-level referral
+  -- codes, visits, attribution, earnings and payment history are unaffected.
+  update public.program_enrollments pe
+  set user_id = null, updated_at = now()
+  from public.program_cohorts c
+  where c.id = pe.cohort_id
+    and c.program_key = 'goals'
+    and pe.user_id = v_user_id
+    and lower(pe.email) = lower(v_email)
+    and exists (
+      select 1
+      from public.program_enrollments candidate
+      where candidate.cohort_id = pe.cohort_id
+        and lower(candidate.email) = lower(v_email)
+        and (candidate.user_id is null or candidate.user_id = v_user_id)
+        and public.goals_enrollment_selection_tier(candidate.id) is not null
+    )
+    and pe.id <> (
+      select candidate.id
+      from public.program_enrollments candidate
+      where candidate.cohort_id = pe.cohort_id
+        and lower(candidate.email) = lower(v_email)
+        and (candidate.user_id is null or candidate.user_id = v_user_id)
+        and public.goals_enrollment_selection_tier(candidate.id) is not null
+      order by public.goals_enrollment_selection_tier(candidate.id) asc,
+               candidate.registered_at asc,
+               candidate.id asc
+      limit 1
+    );
+
   -- GOALS: per cohort, link only the canonical enrollment.
   -- Candidates are same-email rows that are unowned or already owned by this user
   -- (rows owned by another account are never touched or reassigned).
