@@ -13,29 +13,26 @@ export type EnrollmentCandidate = {
   status: string;
   source_submission_id: string | null;
   registered_at: string;
-  accessAllowed: boolean;
-  hasSubmission: boolean;
+  selectionTier: number | null;
 };
 
 /**
- * Deterministic canonical enrollment selection among a user's rows in one cohort.
- * Precedence (mirrors public.goals_enrollment_selection_tier on the server):
- *   1. application-backed rows that are access-allowed (admitted; admission
- *      requires verified payment or approved sponsorship)
- *   2. grandfathered legacy rows without a source submission
- * Rows that are not access-allowed (rejected / awaiting funding / awaiting admission)
- * are never selected. Ties go to the earliest registration so a later duplicate
- * never overrides the original admitted application.
+ * Deterministic canonical enrollment selection among a user's GOALS rows.
+ * The database helper is the single source of truth for funding/admission
+ * precedence: funded applications first, grandfathered active legacy rows
+ * next, then admitted-but-unfunded rows. Rejected and pending-funding records
+ * return a null tier and are never selected.
  */
 export function pickCanonicalEnrollment(
   candidates: EnrollmentCandidate[],
 ): EnrollmentCandidate | null {
-  const eligible = candidates.filter((c) => c.accessAllowed);
+  const eligible = candidates.filter(
+    (candidate) => candidate.selectionTier !== null,
+  );
   if (!eligible.length) return null;
-  const rank = (c: EnrollmentCandidate) => (c.hasSubmission ? 1 : 2);
   return [...eligible].sort(
     (a, b) =>
-      rank(a) - rank(b) ||
+      (a.selectionTier as number) - (b.selectionTier as number) ||
       a.registered_at.localeCompare(b.registered_at) ||
       a.id.localeCompare(b.id),
   )[0];
@@ -66,20 +63,15 @@ export async function getCurrentGoalEnrollment(
 
   const candidates: EnrollmentCandidate[] = await Promise.all(
     rows.map(async (row) => {
-      // Historical enrollments have no source submission and remain grandfathered.
-      if (!row.source_submission_id) {
-        return { ...row, accessAllowed: true, hasSubmission: false };
-      }
-      // New applications must pass the separate admission decision; rejected and
-      // pending applications return false and can never be selected.
-      const accessResult = await supabase.rpc(
-        "program_application_access_allowed" as never,
-        { p_submission_id: row.source_submission_id } as never,
-      ) as unknown as { data: boolean | null; error: { message: string } | null };
+      // Keep selection policy in one database function so the dashboard and
+      // Journey/goal resolver cannot disagree about which duplicate is primary.
+      const tierResult = await supabase.rpc(
+        "goals_enrollment_selection_tier" as never,
+        { p_enrollment_id: row.id } as never,
+      ) as unknown as { data: number | null; error: { message: string } | null };
       return {
         ...row,
-        accessAllowed: !accessResult.error && accessResult.data === true,
-        hasSubmission: true,
+        selectionTier: tierResult.error ? null : tierResult.data,
       };
     }),
   );
