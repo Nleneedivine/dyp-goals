@@ -37,7 +37,10 @@ security definer
 set search_path = public
 as $$
   select case
-    when aa.submission_id is not null and aa.status = 'admitted' and (
+    -- Verified funding establishes the correct application even while the
+    -- separate admission decision is still pending. A rejected application
+    -- must never be selected, even if stale funding data exists.
+    when coalesce(aa.status, '') <> 'rejected' and (
       exists (select 1 from public.program_payments pay
               where pay.submission_id = e.source_submission_id and pay.status = 'paid')
       or exists (select 1 from public.program_sponsorship_claims cl
@@ -231,6 +234,9 @@ declare
   v_short_code text;
   v_payment public.program_payments;
   v_payment_settings public.program_payment_settings;
+  v_sponsorship public.program_sponsorship_claims;
+  v_campaign public.program_sponsorship_campaigns;
+  v_admission_status text;
   v_reward_settings public.program_referral_reward_settings;
   v_total_clicks bigint := 0;
   v_unique_visitors bigint := 0;
@@ -300,25 +306,64 @@ begin
 
   v_submission_id := v_enrollment.source_submission_id;
 
-  -- Applicant referral benefits begin only after admission.
-  -- Legacy submissions without an admission row remain grandfathered.
-  if exists (
-    select 1 from public.program_application_admissions aa
-    where aa.submission_id = v_submission_id
-      and aa.status <> 'admitted'
-  ) then
-    return jsonb_build_object(
-      'available', true,
-      'referralAvailable', false,
-      'admissionPending', true
-    );
-  end if;
-
   select sub.form_id, f.slug, f.title
   into v_form_id, v_form_slug, v_form_title
   from public.program_form_submissions sub
   join public.program_forms f on f.id = sub.form_id
   where sub.id = v_submission_id;
+
+  select * into v_payment
+  from public.program_payments
+  where submission_id = v_submission_id;
+
+  select * into v_payment_settings
+  from public.program_payment_settings
+  where form_id = v_form_id;
+
+  select * into v_sponsorship
+  from public.program_sponsorship_claims
+  where submission_id = v_submission_id;
+
+  select * into v_campaign
+  from public.program_sponsorship_campaigns
+  where id = v_sponsorship.campaign_id;
+
+  select status into v_admission_status
+  from public.program_application_admissions
+  where submission_id = v_submission_id;
+
+  v_currency := coalesce(
+    v_sponsorship.currency,
+    v_payment_settings.currency,
+    v_payment.currency,
+    v_campaign.currency,
+    'NGN'
+  );
+
+  -- Referral benefits are released only after admission, but Program Access
+  -- must still show the correct funding application while admission is pending.
+  if v_admission_status is not null and v_admission_status <> 'admitted' then
+    return jsonb_build_object(
+      'available', true,
+      'formId', v_form_id,
+      'formSlug', v_form_slug,
+      'formTitle', v_form_title,
+      'enrollmentStatus', v_enrollment.status,
+      'paymentStatus', coalesce(v_payment.status, 'unpaid'),
+      'fundingType', case when v_sponsorship.submission_id is not null then 'sponsored' else 'self_paid' end,
+      'financiallySatisfied', coalesce(v_payment.status = 'paid', false) or coalesce(v_sponsorship.status = 'approved', false),
+      'sponsorshipStatus', v_sponsorship.status,
+      'sponsorName', coalesce(v_campaign.sponsor_name, v_campaign.name),
+      'sponsorshipCampaignName', v_campaign.name,
+      'participantAmountMinor', coalesce(v_sponsorship.participant_amount_minor, 0),
+      'sponsoredSeatValueMinor', coalesce(v_sponsorship.covered_amount_minor, v_campaign.seat_value_minor, 0),
+      'sponsorshipRejectionReason', v_sponsorship.rejection_reason,
+      'currency', v_currency,
+      'whatsappGroupUrl', '',
+      'referralAvailable', false,
+      'admissionPending', true
+    );
+  end if;
 
   select code
   into v_code
@@ -331,6 +376,22 @@ begin
       'formId', v_form_id,
       'formSlug', v_form_slug,
       'formTitle', v_form_title,
+      'enrollmentStatus', v_enrollment.status,
+      'paymentStatus', coalesce(v_payment.status, 'unpaid'),
+      'fundingType', case when v_sponsorship.submission_id is not null then 'sponsored' else 'self_paid' end,
+      'financiallySatisfied', coalesce(v_payment.status = 'paid', false) or coalesce(v_sponsorship.status = 'approved', false),
+      'sponsorshipStatus', v_sponsorship.status,
+      'sponsorName', coalesce(v_campaign.sponsor_name, v_campaign.name),
+      'sponsorshipCampaignName', v_campaign.name,
+      'participantAmountMinor', coalesce(v_sponsorship.participant_amount_minor, 0),
+      'sponsoredSeatValueMinor', coalesce(v_sponsorship.covered_amount_minor, v_campaign.seat_value_minor, 0),
+      'sponsorshipRejectionReason', v_sponsorship.rejection_reason,
+      'currency', v_currency,
+      'whatsappGroupUrl', case
+        when v_payment.status = 'paid' or v_sponsorship.status = 'approved'
+          then coalesce(v_payment_settings.whatsapp_group_url, '')
+        else ''
+      end,
       'referralAvailable', false
     );
   end if;
@@ -338,21 +399,9 @@ begin
   v_short_code := regexp_replace(v_code, '^DYPGL-', '');
 
   select *
-  into v_payment
-  from public.program_payments
-  where submission_id = v_submission_id;
-
-  select *
-  into v_payment_settings
-  from public.program_payment_settings
-  where form_id = v_form_id;
-
-  select *
   into v_reward_settings
   from public.program_referral_reward_settings
   where form_id = v_form_id;
-
-  v_currency := coalesce(v_payment_settings.currency, v_payment.currency, 'NGN');
 
   select
     coalesce(sum(click_count),0),
@@ -471,8 +520,17 @@ begin
     'formTitle', v_form_title,
     'enrollmentStatus', v_enrollment.status,
     'paymentStatus', coalesce(v_payment.status, 'unpaid'),
+    'fundingType', case when v_sponsorship.submission_id is not null then 'sponsored' else 'self_paid' end,
+    'financiallySatisfied', coalesce(v_payment.status = 'paid', false) or coalesce(v_sponsorship.status = 'approved', false),
+    'sponsorshipStatus', v_sponsorship.status,
+    'sponsorName', coalesce(v_campaign.sponsor_name, v_campaign.name),
+    'sponsorshipCampaignName', v_campaign.name,
+    'participantAmountMinor', coalesce(v_sponsorship.participant_amount_minor, 0),
+    'sponsoredSeatValueMinor', coalesce(v_sponsorship.covered_amount_minor, v_campaign.seat_value_minor, 0),
+    'sponsorshipRejectionReason', v_sponsorship.rejection_reason,
     'whatsappGroupUrl', case
-      when v_payment.status = 'paid' then coalesce(v_payment_settings.whatsapp_group_url,'')
+      when v_payment.status = 'paid' or v_sponsorship.status = 'approved'
+        then coalesce(v_payment_settings.whatsapp_group_url,'')
       else ''
     end,
     'referralCode', v_code,
