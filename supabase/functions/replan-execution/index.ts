@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
+import { checkAiUsageAllowance, recordAiUsage } from "../_shared/usageMeter.ts";
 import { parseAiJsonObject } from "../_shared/aiJson.ts";
 
 const corsHeaders = {
@@ -141,6 +142,14 @@ serve(async (req) => {
       });
     }
 
+    const usage = await checkAiUsageAllowance(user.id);
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const input = parsed.data;
     const queueById = new Map(input.queueTasks.map((task) => [task.id, task]));
     const goalIds = new Set(input.goals.map((goal) => goal.id));
@@ -224,6 +233,7 @@ ${JSON.stringify(input.upcomingTasks, null, 2)}
 
 Give reviewable replanning options for every queue task.`;
 
+    const aiStartedAt = Date.now();
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -259,6 +269,18 @@ Give reviewable replanning options for every queue task.`;
     }
 
     const data = await response.json();
+    const providerUsage = data.usage ?? {};
+    await recordAiUsage({
+      userId: user.id,
+      featureKey: "replan-execution",
+      provider: "lovable",
+      model: "google/gemini-2.5-flash",
+      inputTokens: Number(providerUsage.prompt_tokens ?? 0),
+      outputTokens: Number(providerUsage.completion_tokens ?? 0),
+      totalTokens: Number(providerUsage.total_tokens ?? 0),
+      durationMs: Date.now() - aiStartedAt,
+      outcome: "success",
+    });
     const raw = data.choices?.[0]?.message?.content;
     if (typeof raw !== "string") throw new Error("AI returned an empty replanning response");
 
