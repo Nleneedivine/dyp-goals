@@ -47,6 +47,8 @@ const Usage = () => {
     setLoading(true);
     setError("");
     try {
+      // The resource metering tables are introduced by migration 0007; generated client types predate them.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const client = supabase as any;
       const [eventsResult, policyResult] = await Promise.all([
         client.from("resource_usage_events")
