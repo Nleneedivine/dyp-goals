@@ -20,6 +20,8 @@ type UsageEvent = {
 
 const AdminUsage = () => {
   const [events, setEvents] = useState<UsageEvent[]>([]);
+  // Policy rows are introduced by migration 0007 and are not in the generated client types yet.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [limits, setLimits] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -33,6 +35,7 @@ const AdminUsage = () => {
     setLoading(true);
     setError("");
     try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const client = supabase as any;
       const [usage, policy] = await Promise.all([
         client.from("resource_usage_events")
