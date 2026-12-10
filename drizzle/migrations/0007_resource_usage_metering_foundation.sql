@@ -95,3 +95,25 @@ comment on table public.resource_usage_policy is
   'Platform-wide default resource limits; managed only by trusted server-side code.';
 comment on table public.resource_usage_user_overrides is
   'Per-participant resource limit overrides; managed only by trusted server-side code.';
+
+-- Restrict message reactions to users who can already see the parent message.
+-- The previous SELECT policy used USING (true), exposing every reaction row.
+revoke select on public.message_reactions from anon;
+drop policy if exists "Users can view reactions on visible messages" on public.message_reactions;
+create policy "Users can view reactions on visible messages"
+  on public.message_reactions
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.chat_messages cm
+      where cm.id = message_reactions.message_id
+        and (
+          cm.user_id = (select auth.uid())
+          or (
+            cm.group_id is not null
+            and public.is_chat_group_member((select auth.uid()), cm.group_id)
+          )
+        )
+    )
+  );
