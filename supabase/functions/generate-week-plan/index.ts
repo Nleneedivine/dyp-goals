@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
 import { parseAiJsonObject } from "../_shared/aiJson.ts";
+import { checkAiUsageAllowance, recordAiUsage } from "../_shared/usageMeter.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -124,6 +125,18 @@ serve(async (req) => {
 
     const limit = await rateLimit(req, "generate-week-plan", 6, 60, user.id);
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
+
+    const usage = await checkAiUsageAllowance(user.id);
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({
+        error: "AI_USAGE_LIMIT_REACHED",
+        reason: usage.reason,
+        usage,
+      }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const parsed = RequestSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -293,6 +306,7 @@ ${JSON.stringify(recentExecution, null, 2)}
 
 Draft only the missing execution work for this week.`;
 
+    const aiStartedAt = Date.now();
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -328,6 +342,18 @@ Draft only the missing execution work for this week.`;
     }
 
     const data = await response.json();
+    const providerUsage = data.usage ?? {};
+    await recordAiUsage({
+      userId: user.id,
+      featureKey: "generate-week-plan",
+      provider: "lovable",
+      model: "google/gemini-2.5-flash",
+      inputTokens: Number(providerUsage.prompt_tokens ?? 0),
+      outputTokens: Number(providerUsage.completion_tokens ?? 0),
+      totalTokens: Number(providerUsage.total_tokens ?? 0),
+      durationMs: Date.now() - aiStartedAt,
+      outcome: "success",
+    });
     const raw = data.choices?.[0]?.message?.content;
     if (typeof raw !== "string") throw new Error("AI returned an empty week plan");
 
