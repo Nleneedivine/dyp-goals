@@ -43,6 +43,13 @@
       "when": 1794963943887,
       "tag": "0005_secure_platform_configuration_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796880288424,
+      "tag": "0006_canonical_goals_enrollment_selection",
+      "breakpoints": true
     }
   ]
 }
