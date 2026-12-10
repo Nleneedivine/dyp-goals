@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, User, Mail, Key, Save, Archive, History, Sparkles } from "lucide-react";
+import { Loader2, User, Mail, Key, Save, Archive, History, Sparkles, Activity } from "lucide-react";
 import { ExecutionNotificationSettings } from "@/components/ExecutionNotificationSettings";
 import { ProgramAccessHub } from "@/components/ProgramAccessHub";
 import { ProgramNotificationSettings } from "@/components/ProgramNotificationSettings";
@@ -210,6 +210,16 @@ const Profile = () => {
         )}
 
         <div className="space-y-6">
+          <Card className="bg-card border-border">
+            <CardContent className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-primary/10 p-2"><Activity className="h-5 w-5 text-primary" /></div>
+                <div><p className="font-semibold">Resource usage</p><p className="text-sm text-muted-foreground">Review your AI activity and monthly resource limits.</p></div>
+              </div>
+              <Button asChild variant="outline"><Link to="/usage">View my usage</Link></Button>
+            </CardContent>
+          </Card>
+
           <section data-tour="program-access">
             <ProgramAccessHub />
           </section>
