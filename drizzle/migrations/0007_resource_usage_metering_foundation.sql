@@ -67,6 +67,11 @@ create table if not exists public.resource_usage_user_overrides (
 alter table public.resource_usage_policy enable row level security;
 alter table public.resource_usage_user_overrides enable row level security;
 revoke all on public.resource_usage_policy from anon, authenticated;
+grant select on public.resource_usage_policy to authenticated;
+drop policy if exists "Participants can read default resource usage policy" on public.resource_usage_policy;
+create policy "Participants can read default resource usage policy"
+  on public.resource_usage_policy for select to authenticated
+  using (policy_key = 'default');
 revoke all on public.resource_usage_user_overrides from anon, authenticated;
 grant all on public.resource_usage_policy to service_role;
 grant all on public.resource_usage_user_overrides to service_role;
