@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
+import { checkAiUsageAllowance, recordAiUsage } from "../_shared/usageMeter.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -98,6 +99,14 @@ serve(async (req) => {
     }
     const limit = await rateLimit(req, "generate-time-plan", 10, 60, user.id);
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
+
+    const usage = await checkAiUsageAllowance(user.id);
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const body = await req.json();
     
@@ -238,6 +247,7 @@ ${request.feedback}
 
 Please regenerate the ${request.sectionType} plan section incorporating the user's feedback. Keep the same structure but modify the content based on the feedback.`;
 
+  const aiStartedAt1 = Date.now();
   const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -266,6 +276,18 @@ Please regenerate the ${request.sectionType} plan section incorporating the user
   }
 
   const aiResponse = await response.json();
+  const providerUsage1 = aiResponse.usage ?? {};
+  await recordAiUsage({
+    userId: user.id,
+    featureKey: "generate-time-plan",
+    provider: "lovable",
+    model: "google/gemini-2.5-flash",
+    inputTokens: Number(providerUsage1.prompt_tokens ?? 0),
+    outputTokens: Number(providerUsage1.completion_tokens ?? 0),
+    totalTokens: Number(providerUsage1.total_tokens ?? 0),
+    durationMs: Date.now() - aiStartedAt1,
+    outcome: "success",
+  });
   const content = aiResponse.choices?.[0]?.message?.content;
 
   if (!content) {
@@ -507,6 +529,7 @@ Generate a detailed, realistic, and actionable time plan that:
 - Starts from the current date, never from a past month
 - Uses the exact weekly-hour commitment consistently across summary, monthly, weekly, and daily views`;
 
+  const aiStartedAt2 = Date.now();
   const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -541,6 +564,18 @@ Generate a detailed, realistic, and actionable time plan that:
   }
 
   const aiResponse = await response.json();
+  const providerUsage2 = aiResponse.usage ?? {};
+  await recordAiUsage({
+    userId: user.id,
+    featureKey: "generate-time-plan",
+    provider: "lovable",
+    model: "google/gemini-2.5-flash",
+    inputTokens: Number(providerUsage2.prompt_tokens ?? 0),
+    outputTokens: Number(providerUsage2.completion_tokens ?? 0),
+    totalTokens: Number(providerUsage2.total_tokens ?? 0),
+    durationMs: Date.now() - aiStartedAt2,
+    outcome: "success",
+  });
   const content = aiResponse.choices?.[0]?.message?.content;
 
   if (!content) {
