@@ -50,6 +50,13 @@
       "when": 1796880288424,
       "tag": "0006_canonical_goals_enrollment_selection",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796900000000,
+      "tag": "0007_resource_usage_metering_foundation",
+      "breakpoints": true
     }
   ]
 }
