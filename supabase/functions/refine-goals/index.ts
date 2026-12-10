@@ -57,14 +57,7 @@ serve(async (req) => {
       effortSource: z.enum(['unknown', 'user_confirmed', 'ai_estimate_confirmed']).optional(),
       successDefinition: z.string().trim().max(4000).optional(),
     }
-
-    const usage = await checkAiUsageAllowance(user.id);
-    if (!usage.allowed) {
-      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }).refine(
+).refine(
       (value) => !value.startDate || !value.endDate || value.endDate >= value.startDate,
       { message: "Portfolio goal end date cannot be before start date" },
     );
