@@ -29,6 +29,7 @@ import Profile from "./pages/Profile";
 import Usage from "./pages/Usage";
 import GoalHistory from "./pages/GoalHistory";
 import Admin from "./pages/Admin";
+import AdminUsage from "./pages/admin/AdminUsage";
 import NotFound from "./pages/NotFound";
 import TimePlanner from "./pages/TimePlanner";
 import TimePlansDashboard from "./pages/TimePlansDashboard";
@@ -121,6 +122,7 @@ const App = () => (
               <Route path="/coach-dashboard" element={<AccountabilityCoachRoute><MentorDashboard /></AccountabilityCoachRoute>} />
               <Route path="/mentor-dashboard" element={<Navigate to="/coach-dashboard" replace />} />
               <Route path="/admin" element={<AdminRoute><Admin /></AdminRoute>} />
+              <Route path="/admin/usage" element={<AdminRoute><AdminUsage /></AdminRoute>} />
               <Route path="/admin/forms" element={<AdminRoute><FormManager /></AdminRoute>} />
               <Route path="/admin/applications" element={<AdminRoute><AdminApplications /></AdminRoute>} />
               <Route path="/admin/forms/:formId/edit" element={<AdminRoute><FormBuilder /></AdminRoute>} />
