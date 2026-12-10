@@ -36,6 +36,19 @@ create policy "Participants can read their own resource usage"
   for select to authenticated
   using ((select auth.uid()) = user_id);
 
+drop policy if exists "Admins can read platform resource usage" on public.resource_usage_events;
+create policy "Admins can read platform resource usage"
+  on public.resource_usage_events
+  for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.user_roles ur
+      where ur.user_id = (select auth.uid())
+        and ur.role = 'admin'
+    )
+  );
+
 create table if not exists public.resource_usage_policy (
   policy_key text primary key default 'default',
   ai_enabled boolean not null default true,
