@@ -173,7 +173,6 @@ ${goals}`;
     const providerUsage = data.usage ?? {};
     await recordAiUsage({
       reservationId: usage.reservationId ?? "",
-      userId: user.id,
       featureKey: "analyze-goals",
       provider: "lovable",
       model: "google/gemini-2.5-flash",
