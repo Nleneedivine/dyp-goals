@@ -100,14 +100,6 @@ serve(async (req) => {
     const limit = await rateLimit(req, "generate-time-plan", 10, 60, user.id);
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
 
-    const usage = await checkAiUsageAllowance(user.id, "generate-time-plan");
-    if (!usage.allowed) {
-      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     const body = await req.json();
     
     // Check if this is a section regeneration request
@@ -119,6 +111,13 @@ serve(async (req) => {
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
+      const usage = await checkAiUsageAllowance(user.id, "generate-time-plan");
+      if (!usage.allowed) {
+        return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+          status: 429,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
       return handleSectionRegeneration(parsedRegeneration.data, user.id, usage.reservationId ?? "");
     }
     
@@ -129,6 +128,14 @@ serve(async (req) => {
         JSON.stringify({ error: "Invalid time-plan questionnaire" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
+    }
+
+    const usage = await checkAiUsageAllowance(user.id, "generate-time-plan");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
     return handleFullPlanGeneration(parsedQuestionnaire.data);
     
