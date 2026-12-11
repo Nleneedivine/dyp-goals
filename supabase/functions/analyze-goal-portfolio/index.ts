@@ -114,7 +114,7 @@ serve(async (req) => {
       });
     }
 
-    const usage = await checkAiUsageAllowance(user.id);
+    const usage = await checkAiUsageAllowance(user.id, "analyze-goal-portfolio");
     if (!usage.allowed) {
       return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
         status: 429,
@@ -272,6 +272,7 @@ Review only meaningful cross-goal interactions. Do not repeat individual-goal co
     const data = await response.json();
     const providerUsage = data.usage ?? {};
     await recordAiUsage({
+      reservationId: usage.reservationId ?? "",
       userId: user.id,
       featureKey: "analyze-goal-portfolio",
       provider: "lovable",
