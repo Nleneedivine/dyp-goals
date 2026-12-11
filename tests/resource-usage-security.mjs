@@ -23,8 +23,12 @@ await db.exec(`
   language sql stable
   as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 
-  create table public.user_roles(user_id uuid not null, role text not null);
+  create type public.app_role as enum ('admin','user');
+  create table public.user_roles(user_id uuid not null, role public.app_role not null);
   insert into public.user_roles values ('${admin}', 'admin');
+  create function public.has_role(_user_id uuid, _role public.app_role)
+  returns boolean language sql stable security definer set search_path=public
+  as $ select exists(select 1 from public.user_roles where user_id=_user_id and role=_role) $;
 
   create table public.chat_group_members(group_id uuid not null, user_id uuid not null);
   insert into public.chat_group_members values ('${groupId}', '${userB}');
