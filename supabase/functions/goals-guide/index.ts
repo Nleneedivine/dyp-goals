@@ -79,7 +79,7 @@ serve(async (req) => {
       return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
     }
 
-    const usage = await checkAiUsageAllowance(user.id);
+    const usage = await checkAiUsageAllowance(user.id, "goals-guide");
     if (!usage.allowed) {
       return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
         status: 429,
@@ -190,6 +190,7 @@ RULES:
     const payload = await response.json();
     const providerUsage = payload.usage ?? {};
     await recordAiUsage({
+      reservationId: usage.reservationId ?? "",
       userId: user.id,
       featureKey: "goals-guide",
       provider: "lovable",
