@@ -54,7 +54,8 @@ serve(async (req) => {
 
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
-    if (req.method === "GET") {
+    const rawBody = req.method === "POST" ? await req.text() : "";
+    if (req.method === "GET" || !rawBody.trim()) {
       const [{ data: policy, error: policyError }, { data: overrides, error: overridesError }] = await Promise.all([
         admin.from("resource_usage_policy").select("*").eq("policy_key", "default").single(),
         admin.from("resource_usage_user_overrides").select("*").order("updated_at", { ascending: false }).limit(500),
@@ -64,7 +65,12 @@ serve(async (req) => {
     }
 
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return json({ error: "Invalid JSON body" }, 400);
+    }
 
     if (body?.action === "update_policy") {
       const parsed = PolicySchema.safeParse(body.policy);
