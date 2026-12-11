@@ -35,6 +35,7 @@ const Usage = () => {
   const { isUi2 } = useUiMode();
   const [events, setEvents] = useState<UsageEvent[]>([]);
   const [policy, setPolicy] = useState<UsagePolicy | null>(null);
+  const [storageBytes, setStorageBytes] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -50,7 +51,7 @@ const Usage = () => {
       // The resource metering tables are introduced by migration 0007; generated client types predate them.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const client = supabase as any;
-      const [eventsResult, policyResult] = await Promise.all([
+      const [eventsResult, policyResult, storageResult] = await Promise.all([
         client.from("resource_usage_events")
           .select("id,event_type,feature_key,input_tokens,output_tokens,total_tokens,estimated_cost_usd,bytes_delta,outcome,created_at")
           .gte("created_at", monthStart)
@@ -60,11 +61,14 @@ const Usage = () => {
           .select("monthly_ai_requests,monthly_ai_tokens,monthly_ai_cost_usd,monthly_storage_bytes,warning_percent,ai_enabled")
           .eq("policy_key", "default")
           .maybeSingle(),
+        client.from("resource_usage_storage_balances").select("bytes_used").maybeSingle(),
       ]);
       if (eventsResult.error) throw eventsResult.error;
       if (policyResult.error) throw policyResult.error;
+      if (storageResult.error) throw storageResult.error;
       setEvents(eventsResult.data ?? []);
       setPolicy(policyResult.data ?? null);
+      setStorageBytes(Number(storageResult.data?.bytes_used ?? 0));
     } catch (err) {
       console.error("Could not load resource usage", err);
       setError("Usage information is not available yet. It will appear after resource metering is enabled.");
@@ -81,6 +85,8 @@ const Usage = () => {
   const tokenCount = aiEvents.reduce((sum, event) => sum + Number(event.total_tokens ?? 0), 0);
   const cost = aiEvents.reduce((sum, event) => sum + Number(event.estimated_cost_usd ?? 0), 0);
   const bytes = storageEvents.reduce((sum, event) => sum + Number(event.bytes_delta ?? 0), 0);
+  const storageLimit = Number(policy?.monthly_storage_bytes ?? 104857600);
+  const storagePercent = storageLimit > 0 ? Math.min(100, storageBytes / storageLimit * 100) : 100;
   const requestLimit = Number(policy?.monthly_ai_requests ?? 120);
   const tokenLimit = Number(policy?.monthly_ai_tokens ?? 300000);
   const requestPercent = requestLimit > 0 ? Math.min(100, requestCount / requestLimit * 100) : 100;
@@ -109,7 +115,7 @@ const Usage = () => {
             <div className="grid gap-4 md:grid-cols-3">
               <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium flex items-center gap-2"><Sparkles className="h-4 w-4 text-primary" />AI requests</CardTitle></CardHeader><CardContent><div className="text-3xl font-bold tabular-nums">{fmt(requestCount)}</div><p className="text-xs text-muted-foreground mt-1">of {fmt(requestLimit)} monthly requests</p><Progress className="mt-3" value={requestPercent} /></CardContent></Card>
               <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium flex items-center gap-2"><Activity className="h-4 w-4 text-primary" />AI tokens</CardTitle></CardHeader><CardContent><div className="text-3xl font-bold tabular-nums">{fmt(tokenCount)}</div><p className="text-xs text-muted-foreground mt-1">of {fmt(tokenLimit)} monthly tokens</p><Progress className="mt-3" value={tokenPercent} /></CardContent></Card>
-              <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium flex items-center gap-2"><Database className="h-4 w-4 text-primary" />Storage changes</CardTitle></CardHeader><CardContent><div className="text-3xl font-bold tabular-nums">{fmt(Math.max(0, bytes))} B</div><p className="text-xs text-muted-foreground mt-1">Net recorded file changes this month</p></CardContent></Card>
+              <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium flex items-center gap-2"><Database className="h-4 w-4 text-primary" />Current storage</CardTitle></CardHeader><CardContent><div className="text-3xl font-bold tabular-nums">{fmt(storageBytes)} B</div><p className="text-xs text-muted-foreground mt-1">of {fmt(storageLimit)} B allowed</p><Progress className="mt-3" value={storagePercent} /><p className="text-xs text-muted-foreground mt-2">Net change this month: {fmt(bytes)} B</p></CardContent></Card>
             </div>
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Coins className="h-5 w-5 text-primary" />Estimated AI cost</CardTitle></CardHeader>
