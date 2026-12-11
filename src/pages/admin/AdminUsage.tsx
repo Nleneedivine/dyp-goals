@@ -1,12 +1,31 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Activity, ArrowLeft, Database, Loader2, RefreshCw, Sparkles, Users } from "lucide-react";
+import { Activity, ArrowLeft, Database, Loader2, RefreshCw, Save, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
 type StorageBalance = { user_id: string; bytes_used: number };
+type UsagePolicy = {
+  ai_enabled: boolean;
+  hard_limit_enabled: boolean;
+  monthly_ai_requests: number;
+  monthly_ai_tokens: number;
+  monthly_ai_cost_usd: number;
+  monthly_storage_bytes: number;
+  warning_percent: number;
+};
+type UsageOverride = {
+  user_id: string;
+  ai_enabled: boolean | null;
+  monthly_ai_requests: number | null;
+  monthly_ai_tokens: number | null;
+  monthly_ai_cost_usd: number | null;
+  monthly_storage_bytes: number | null;
+  hard_limit_enabled: boolean | null;
+  note: string;
+};
 
 type UsageEvent = {
   id: string;
@@ -23,9 +42,19 @@ type UsageEvent = {
 const AdminUsage = () => {
   const [events, setEvents] = useState<UsageEvent[]>([]);
   const [storageBalances, setStorageBalances] = useState<StorageBalance[]>([]);
-  // Policy rows are introduced by migration 0007 and are not in the generated client types yet.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [limits, setLimits] = useState<any>(null);
+  const [limits, setLimits] = useState<UsagePolicy | null>(null);
+  const [overrides, setOverrides] = useState<UsageOverride[]>([]);
+  const [policyDraft, setPolicyDraft] = useState<UsagePolicy>({
+    ai_enabled: true, hard_limit_enabled: true, monthly_ai_requests: 120,
+    monthly_ai_tokens: 300000, monthly_ai_cost_usd: 2, monthly_storage_bytes: 104857600, warning_percent: 80,
+  });
+  const [overrideUserId, setOverrideUserId] = useState("");
+  const [overrideAiEnabled, setOverrideAiEnabled] = useState("inherit");
+  const [overrideRequests, setOverrideRequests] = useState("");
+  const [overrideTokens, setOverrideTokens] = useState("");
+  const [overrideStorage, setOverrideStorage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [controlMessage, setControlMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -40,26 +69,95 @@ const AdminUsage = () => {
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const client = supabase as any;
-      const [usage, policy, storage] = await Promise.all([
+      const [usage, controls, storage] = await Promise.all([
         client.from("resource_usage_events")
           .select("id,user_id,event_type,feature_key,total_tokens,estimated_cost_usd,bytes_delta,outcome,created_at")
           .gte("created_at", monthStart)
           .order("created_at", { ascending: false })
           .limit(1000),
-        client.from("resource_usage_policy").select("*").eq("policy_key", "default").maybeSingle(),
+        supabase.functions.invoke("admin-resource-usage"),
         client.from("resource_usage_storage_balances").select("user_id,bytes_used"),
       ]);
       if (usage.error) throw usage.error;
-      if (policy.error) throw policy.error;
+      if (controls.error) throw controls.error;
       if (storage.error) throw storage.error;
       setEvents(usage.data ?? []);
-      setLimits(policy.data);
+      setLimits(controls.data?.policy ?? null);
+      setOverrides(controls.data?.overrides ?? []);
+      if (controls.data?.policy) setPolicyDraft(controls.data.policy);
       setStorageBalances(storage.data ?? []);
     } catch (err) {
       console.error("Could not load admin resource usage", err);
       setError("Platform usage could not be loaded. Confirm the resource-usage migration is applied and your admin access is active.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const savePolicy = async () => {
+    setSaving(true);
+    setControlMessage("");
+    try {
+      const { error } = await supabase.functions.invoke("admin-resource-usage", {
+        body: { action: "update_policy", policy: policyDraft },
+      });
+      if (error) throw error;
+      setControlMessage("Platform limits saved.");
+      await load();
+    } catch (err) {
+      console.error("Could not save resource policy", err);
+      setControlMessage("Could not save platform limits. Check the function deployment and admin access.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveOverride = async () => {
+    setSaving(true);
+    setControlMessage("");
+    try {
+      const override = {
+        user_id: overrideUserId.trim(),
+        ai_enabled: overrideAiEnabled === "inherit" ? null : overrideAiEnabled === "enabled",
+        monthly_ai_requests: overrideRequests.trim() ? Number(overrideRequests) : null,
+        monthly_ai_tokens: overrideTokens.trim() ? Number(overrideTokens) : null,
+        monthly_storage_bytes: overrideStorage.trim() ? Number(overrideStorage) : null,
+        note: "Updated from the admin resource controls",
+      };
+      const { error } = await supabase.functions.invoke("admin-resource-usage", {
+        body: { action: "upsert_override", override },
+      });
+      if (error) throw error;
+      setControlMessage("Participant override saved.");
+      setOverrideUserId("");
+      setOverrideRequests("");
+      setOverrideTokens("");
+      setOverrideStorage("");
+      setOverrideAiEnabled("inherit");
+      await load();
+    } catch (err) {
+      console.error("Could not save participant override", err);
+      setControlMessage("Could not save override. Confirm the participant ID and admin access.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteOverride = async (userId: string) => {
+    setSaving(true);
+    setControlMessage("");
+    try {
+      const { error } = await supabase.functions.invoke("admin-resource-usage", {
+        body: { action: "delete_override", user_id: userId },
+      });
+      if (error) throw error;
+      setControlMessage("Participant override removed.");
+      await load();
+    } catch (err) {
+      console.error("Could not remove participant override", err);
+      setControlMessage("Could not remove participant override.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -96,6 +194,38 @@ const AdminUsage = () => {
               <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-2"><Activity className="h-4 w-4" />Tokens recorded</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold tabular-nums">{tokens.toLocaleString()}</p><p className="text-xs text-muted-foreground mt-1">Default cap: {Number(limits?.monthly_ai_tokens ?? 0).toLocaleString()} per participant</p></CardContent></Card>
               <Card><CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-2"><Database className="h-4 w-4" />Current participant storage</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold tabular-nums">{currentStorageBytes.toLocaleString()} B</p><p className="text-xs text-muted-foreground mt-1">{storageBalances.length} participants · {bytes.toLocaleString()} B net change this month</p><p className="text-xs text-muted-foreground mt-1">Default cap: {Number(limits?.monthly_storage_bytes ?? 104857600).toLocaleString()} B per participant</p></CardContent></Card>
             </div>
+            <Card>
+              <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5" />Platform resource controls</CardTitle><p className="text-sm text-muted-foreground">Changes are saved through an administrator-only server function. The global AI switch overrides participant-level AI exceptions.</p></CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={policyDraft.ai_enabled} onChange={(e) => setPolicyDraft((p) => ({ ...p, ai_enabled: e.target.checked }))} />AI enabled platform-wide</label>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={policyDraft.hard_limit_enabled} onChange={(e) => setPolicyDraft((p) => ({ ...p, hard_limit_enabled: e.target.checked }))} />Enforce hard limits</label>
+                  <label className="text-sm">Monthly AI request limit<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" value={policyDraft.monthly_ai_requests} onChange={(e) => setPolicyDraft((p) => ({ ...p, monthly_ai_requests: Number(e.target.value) }))} /></label>
+                  <label className="text-sm">Monthly AI token limit<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" value={policyDraft.monthly_ai_tokens} onChange={(e) => setPolicyDraft((p) => ({ ...p, monthly_ai_tokens: Number(e.target.value) }))} /></label>
+                  <label className="text-sm">Monthly AI cost limit (USD)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" step="0.01" value={policyDraft.monthly_ai_cost_usd} onChange={(e) => setPolicyDraft((p) => ({ ...p, monthly_ai_cost_usd: Number(e.target.value) }))} /></label>
+                  <label className="text-sm">Per-participant storage cap (bytes)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" value={policyDraft.monthly_storage_bytes} onChange={(e) => setPolicyDraft((p) => ({ ...p, monthly_storage_bytes: Number(e.target.value) }))} /></label>
+                  <label className="text-sm">Warning threshold (%)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="1" max="100" value={policyDraft.warning_percent} onChange={(e) => setPolicyDraft((p) => ({ ...p, warning_percent: Number(e.target.value) }))} /></label>
+                </div>
+                <Button onClick={() => void savePolicy()} disabled={saving}><Save className="mr-2 h-4 w-4" />Save platform limits</Button>
+                <div className="border-t pt-4 space-y-3">
+                  <h3 className="font-semibold">Participant override</h3>
+                  <p className="text-xs text-muted-foreground">Use the participant's Supabase user ID. Leave a numeric field blank to inherit the platform default; choose Inherit to remove an AI enabled/disabled override.</p>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <label className="text-sm sm:col-span-2">Participant user ID<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" value={overrideUserId} onChange={(e) => setOverrideUserId(e.target.value)} placeholder="UUID" /></label>
+                    <label className="text-sm">AI access<select className="mt-1 w-full rounded-md border bg-background px-3 py-2" value={overrideAiEnabled} onChange={(e) => setOverrideAiEnabled(e.target.value)}><option value="inherit">Inherit platform</option><option value="enabled">Enable for participant</option><option value="disabled">Disable for participant</option></select></label>
+                    <label className="text-sm">Monthly requests<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" value={overrideRequests} onChange={(e) => setOverrideRequests(e.target.value)} placeholder="Default" /></label>
+                    <label className="text-sm">Monthly tokens<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" value={overrideTokens} onChange={(e) => setOverrideTokens(e.target.value)} placeholder="Default" /></label>
+                    <label className="text-sm">Storage cap (bytes)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" value={overrideStorage} onChange={(e) => setOverrideStorage(e.target.value)} placeholder="Default" /></label>
+                  </div>
+                  <Button variant="outline" onClick={() => void saveOverride()} disabled={saving || !overrideUserId.trim()}>Save participant override</Button>
+                </div>
+                {controlMessage && <p className="text-sm text-muted-foreground" role="status">{controlMessage}</p>}
+                <div className="space-y-2">
+                  <h3 className="font-semibold text-sm">Existing overrides ({overrides.length})</h3>
+                  {overrides.length === 0 ? <p className="text-xs text-muted-foreground">No participant overrides configured.</p> : overrides.map((item) => <div key={item.user_id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-xs"><div><p className="font-medium">{item.user_id}</p><p className="text-muted-foreground">AI: {item.ai_enabled === null ? "Inherit" : item.ai_enabled ? "Enabled" : "Disabled"} · Requests: {item.monthly_ai_requests ?? "Default"} · Tokens: {item.monthly_ai_tokens ?? "Default"} · Storage: {item.monthly_storage_bytes ?? "Default"} bytes</p></div><Button size="sm" variant="ghost" disabled={saving} onClick={() => void deleteOverride(item.user_id)}>Remove</Button></div>)}
+                </div>
+              </CardContent>
+            </Card>
             <Card><CardHeader><CardTitle>AI usage by feature</CardTitle></CardHeader><CardContent>
               {features.length === 0 ? <p className="text-sm text-muted-foreground">No AI usage has been recorded this month.</p> : <div className="space-y-3">{features.map(([key, value]) => <div key={key} className="flex items-center justify-between gap-3 border-b border-border pb-3 last:border-0"><div><p className="font-medium">{key.replaceAll("-", " ")}</p><p className="text-xs text-muted-foreground">{value.tokens.toLocaleString()} tokens</p></div><Badge variant="secondary">{value.requests} requests</Badge></div>)}</div>}
             </CardContent></Card>
