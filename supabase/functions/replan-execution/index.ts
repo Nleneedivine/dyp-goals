@@ -142,13 +142,6 @@ serve(async (req) => {
       });
     }
 
-    const usage = await checkAiUsageAllowance(user.id, "replan-execution");
-    if (!usage.allowed) {
-      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     const input = parsed.data;
     const queueById = new Map(input.queueTasks.map((task) => [task.id, task]));
@@ -232,6 +225,15 @@ UPCOMING SCHEDULED TASKS:
 ${JSON.stringify(input.upcomingTasks, null, 2)}
 
 Give reviewable replanning options for every queue task.`;
+
+    const usage = await checkAiUsageAllowance(user.id, "replan-execution");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
 
     const aiStartedAt = Date.now();
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
