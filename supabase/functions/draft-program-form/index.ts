@@ -20,10 +20,10 @@ Deno.serve(async (req) => {
     if (!isAdmin) return jsonResponse({ error: "Administrator access is required." }, 403);
     const limit = await rateLimit(req, "draft-program-form", 10, 60, user.id);
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
-    const usage = await checkAiUsageAllowance(user.id, "draft-program-form");
-    if (!usage.allowed) return jsonResponse({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }, 429);
     const parsed = BodySchema.safeParse(await req.json());
     if (!parsed.success) return jsonResponse({ error: "Describe the program in at least 20 characters." }, 400);
+    const usage = await checkAiUsageAllowance(user.id, "draft-program-form");
+    if (!usage.allowed) return jsonResponse({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }, 429);
     const apiKey = Deno.env.get("LOVABLE_API_KEY");
     if (!apiKey) return jsonResponse({ error: "Lovable AI is not configured." }, 401);
 
