@@ -118,17 +118,35 @@ await asRole('service_role');
 assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 20);
 await db.query("update public.resource_usage_policy set monthly_storage_bytes=100 where policy_key='default'");
 
-// Atomic reservation and settlement.
+// Atomic reservation, monthly request/token limits, finalization and release.
+await db.query("update public.resource_usage_policy set monthly_ai_requests=1, monthly_ai_tokens=50000 where policy_key='default'");
 let reservation = await scalar(`select public.reserve_ai_usage('${userA}'::uuid,'test-feature',12000) as result`);
 assert.equal(reservation.result.allowed, true);
 const reservationId = reservation.result.reservationId;
-reservation = await scalar(`select public.reserve_ai_usage('${userA}'::uuid,'test-feature',12000) as result`);
-assert.equal(reservation.result.allowed, true);
+let blocked = await scalar(`select public.reserve_ai_usage('${userA}'::uuid,'test-feature',12000) as result`);
+assert.equal(blocked.result.allowed, false);
+assert.equal(blocked.result.reason, 'monthly_request_limit');
 await db.query(`select public.finalize_ai_usage('${reservationId}'::uuid,100,200,0,0,null,'test','model','success')`);
 assert.equal((await scalar(`select total_tokens from public.resource_usage_events where feature_key='test-feature' limit 1`)).total_tokens, 300);
+await fails(`select public.finalize_ai_usage('${reservationId}'::uuid,100,200,300,0,null,'test','model','success')`, 'a reservation can only be finalized once');
+
+await db.query("update public.resource_usage_policy set monthly_ai_requests=10, monthly_ai_tokens=500 where policy_key='default'");
+blocked = await scalar(`select public.reserve_ai_usage('${userA}'::uuid,'token-limit-test',12000) as result`);
+assert.equal(blocked.result.allowed, false);
+assert.equal(blocked.result.reason, 'monthly_token_limit');
+await db.query("update public.resource_usage_policy set monthly_ai_tokens=50000 where policy_key='default'");
+reservation = await scalar(`select public.reserve_ai_usage('${userA}'::uuid,'release-test',12000) as result`);
+assert.equal(reservation.result.allowed, true);
 await db.query(`select public.release_ai_usage_reservation('${reservation.result.reservationId}'::uuid)`);
 const released = await scalar(`select status from public.resource_usage_reservations where id='${reservation.result.reservationId}'`);
 assert.equal(released.status, 'released');
+
+// A stale pending reservation is reclaimed before a new reservation is counted.
+await db.query(`insert into public.resource_usage_reservations(user_id,feature_key,reserved_tokens,expires_at)
+  values ('${userB}','stale-test',12000,now()-interval '1 minute')`);
+const fresh = await scalar(`select public.reserve_ai_usage('${userB}'::uuid,'fresh-test',12000) as result`);
+assert.equal(fresh.result.allowed, true);
+assert.equal((await scalar(`select status from public.resource_usage_reservations where user_id='${userB}' and feature_key='stale-test'`)).status, 'released');
 
 // Global kill switch cannot be bypassed by an enabled participant override.
 await db.query("update public.resource_usage_policy set ai_enabled=false where policy_key='default'");
