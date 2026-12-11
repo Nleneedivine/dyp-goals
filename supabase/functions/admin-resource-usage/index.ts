@@ -65,7 +65,7 @@ serve(async (req) => {
     }
 
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-    let body: unknown;
+    let body: Record<string, unknown>;
     try {
       body = JSON.parse(rawBody);
     } catch {
