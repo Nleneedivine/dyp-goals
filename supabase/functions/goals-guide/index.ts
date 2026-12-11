@@ -79,18 +79,18 @@ serve(async (req) => {
       return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
     }
 
-    const usage = await checkAiUsageAllowance(user.id, "goals-guide");
-    if (!usage.allowed) {
-      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     const parsed = RequestSchema.safeParse(await req.json());
     if (!parsed.success) {
       return new Response(JSON.stringify({ error: "Invalid question" }), {
         status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const usage = await checkAiUsageAllowance(user.id, "goals-guide");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
