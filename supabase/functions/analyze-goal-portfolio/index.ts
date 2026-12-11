@@ -276,7 +276,6 @@ Review only meaningful cross-goal interactions. Do not repeat individual-goal co
     const providerUsage = data.usage ?? {};
     await recordAiUsage({
       reservationId: usage.reservationId ?? "",
-      userId: user.id,
       featureKey: "analyze-goal-portfolio",
       provider: "lovable",
       model: "google/gemini-2.5-flash",
