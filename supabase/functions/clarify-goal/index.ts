@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
-import { checkAiUsageAllowance, recordAiUsage } from "../_shared/usageMeter.ts";
+import { checkAiUsageAllowance, recordAiUsage, releaseAiUsageReservation } from "../_shared/usageMeter.ts";
 import { z } from "npm:zod@3";
 
 const corsHeaders = {
@@ -230,6 +230,7 @@ Return exactly:
     });
 
     if (!response.ok) {
+      await releaseAiUsageReservation(usage.reservationId);
       if (response.status === 429) {
         return new Response(
           JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }),
