@@ -114,13 +114,6 @@ serve(async (req) => {
       });
     }
 
-    const usage = await checkAiUsageAllowance(user.id, "analyze-goal-portfolio");
-    if (!usage.allowed) {
-      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     const input = parsed.data;
     const goalIds = new Set(input.goals.map((goal) => goal.id));
@@ -233,6 +226,15 @@ ${JSON.stringify({
 OVERLOADED WINDOW COUNT: ${overloadedWindows.length}
 
 Review only meaningful cross-goal interactions. Do not repeat individual-goal coaching.`;
+
+    const usage = await checkAiUsageAllowance(user.id, "analyze-goal-portfolio");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
 
     const aiStartedAt = Date.now();
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
