@@ -26,8 +26,10 @@ import AuthCallback from "./pages/AuthCallback";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import Profile from "./pages/Profile";
+import Usage from "./pages/Usage";
 import GoalHistory from "./pages/GoalHistory";
 import Admin from "./pages/Admin";
+import AdminUsage from "./pages/admin/AdminUsage";
 import NotFound from "./pages/NotFound";
 import TimePlanner from "./pages/TimePlanner";
 import TimePlansDashboard from "./pages/TimePlansDashboard";
@@ -91,6 +93,7 @@ const App = () => (
               <Route path="/admin/testimonials" element={<AdminRoute><AdminTestimonials /></AdminRoute>} />
               <Route path="/contact" element={<Contact />} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+              <Route path="/usage" element={<ProtectedRoute><Usage /></ProtectedRoute>} />
               <Route path="/goal-history" element={<ProtectedRoute><GoalHistory /></ProtectedRoute>} />
               <Route path="/time-planner" element={<ProtectedRoute><Navigate to="/plan" replace /></ProtectedRoute>} />
               <Route path="/time-plans" element={<ProtectedRoute><Navigate to="/plan" replace /></ProtectedRoute>} />
@@ -119,6 +122,7 @@ const App = () => (
               <Route path="/coach-dashboard" element={<AccountabilityCoachRoute><MentorDashboard /></AccountabilityCoachRoute>} />
               <Route path="/mentor-dashboard" element={<Navigate to="/coach-dashboard" replace />} />
               <Route path="/admin" element={<AdminRoute><Admin /></AdminRoute>} />
+              <Route path="/admin/usage" element={<AdminRoute><AdminUsage /></AdminRoute>} />
               <Route path="/admin/forms" element={<AdminRoute><FormManager /></AdminRoute>} />
               <Route path="/admin/applications" element={<AdminRoute><AdminApplications /></AdminRoute>} />
               <Route path="/admin/forms/:formId/edit" element={<AdminRoute><FormBuilder /></AdminRoute>} />

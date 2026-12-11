@@ -1,7 +1,13 @@
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
+import { checkAiUsageAllowance, recordAiUsage, releaseAiUsageReservation } from "../_shared/usageMeter.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
 
 const BodySchema = z.object({ description: z.string().trim().min(20).max(4000) });
 
@@ -25,12 +31,17 @@ Deno.serve(async (req) => {
     if (!apiKey) return jsonResponse({ error: "Lovable AI is not configured." }, 401);
 
     const prompt = `Create a concise application form draft for this program: ${parsed.data.description}\nReturn only JSON with this shape: {"title":"string","description":"string","fields":[{"field_type":"text|textarea|email|phone|number|date|dropdown|multi_select|checkbox|radio|file|rating|section","label":"string","helper_text":"string","placeholder":"string","required":true,"options":["string"]}]}. Use 6-12 purposeful fields. Every object property must be present. Use [] for options when not applicable.`;
+    const usage = await checkAiUsageAllowance(user.id, "draft-program-form");
+    if (!usage.allowed) return jsonResponse({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }, 429);
+
+    const aiStartedAt = Date.now();
     const response = await fetch("https://ai.gateway.lovable.dev/v1/responses", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey, "X-Lovable-AIG-SDK": "fetch" },
       body: JSON.stringify({ model: "openai/gpt-6-astra", input: prompt, stream: true, reasoning: { effort: "medium", summary: "auto" }, include: ["reasoning.encrypted_content"], text: { format: { type: "json_object" } } }),
     });
     if (!response.ok) {
+      await releaseAiUsageReservation(usage.reservationId);
       const message = await response.text();
       return jsonResponse({ error: message || "AI drafting failed." }, response.status);
     }
@@ -39,6 +50,7 @@ Deno.serve(async (req) => {
     const decoder = new TextDecoder();
     let buffer = "";
     let text = "";
+    let providerUsage: Record<string, unknown> = {};
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -52,9 +64,21 @@ Deno.serve(async (req) => {
         try {
           const event = JSON.parse(data);
           if (event.type === "response.output_text.delta" && typeof event.delta === "string") text += event.delta;
+          if (event.type === "response.completed" && event.response?.usage) providerUsage = event.response.usage;
         } catch { /* partial event */ }
       }
     }
+    await recordAiUsage({
+      reservationId: usage.reservationId ?? "",
+      featureKey: "draft-program-form",
+      provider: "lovable",
+      model: "openai/gpt-6-astra",
+      inputTokens: Number(providerUsage.input_tokens ?? 0),
+      outputTokens: Number(providerUsage.output_tokens ?? 0),
+      totalTokens: Number(providerUsage.total_tokens ?? 0),
+      durationMs: Date.now() - aiStartedAt,
+      outcome: text ? "success" : "error",
+    });
     if (!text) return jsonResponse({ error: "AI completed without a form draft." }, 502);
 
     const DraftSchema = z.object({

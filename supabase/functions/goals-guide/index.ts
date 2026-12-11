@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
+import { checkAiUsageAllowance, recordAiUsage, releaseAiUsageReservation } from "../_shared/usageMeter.ts";
 import { z } from "npm:zod@3";
 
 const corsHeaders = {
@@ -86,6 +87,7 @@ serve(async (req) => {
       });
     }
 
+
     const { data: context, error: contextError } = await supabase.rpc(
       "get_goals_guide_context",
     );
@@ -144,6 +146,16 @@ RULES:
   "ctaLabel": "short button label"
 }`;
 
+    const usage = await checkAiUsageAllowance(user.id, "goals-guide");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+
+    const aiStartedAt = Date.now();
     const response = await fetch(
       "https://ai.gateway.lovable.dev/v1/chat/completions",
       {
@@ -165,6 +177,7 @@ RULES:
     );
 
     if (!response.ok) {
+      await releaseAiUsageReservation(usage.reservationId);
       if (response.status === 429) {
         return new Response(
           JSON.stringify({ error: "Please wait a moment and ask again." }),
@@ -178,6 +191,18 @@ RULES:
     }
 
     const payload = await response.json();
+    const providerUsage = payload.usage ?? {};
+    await recordAiUsage({
+      reservationId: usage.reservationId ?? "",
+      featureKey: "goals-guide",
+      provider: "lovable",
+      model: "google/gemini-2.5-flash",
+      inputTokens: Number(providerUsage.prompt_tokens ?? 0),
+      outputTokens: Number(providerUsage.completion_tokens ?? 0),
+      totalTokens: Number(providerUsage.total_tokens ?? 0),
+      durationMs: Date.now() - aiStartedAt,
+      outcome: "success",
+    });
     const text = payload.choices?.[0]?.message?.content;
     if (typeof text !== "string") throw new Error("GOALS Guide returned no answer");
 

@@ -26,5 +26,32 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check AI Edge Functions
+        run: |
+          deno check \
+            supabase/functions/admin-resource-usage/index.ts \
+            supabase/functions/analyze-goal-portfolio/index.ts \
+            supabase/functions/analyze-goals/index.ts \
+            supabase/functions/clarify-goal/index.ts \
+            supabase/functions/draft-program-form/index.ts \
+            supabase/functions/generate-time-plan/index.ts \
+            supabase/functions/generate-week-plan/index.ts \
+            supabase/functions/goals-guide/index.ts \
+            supabase/functions/refine-goals/index.ts \
+            supabase/functions/replan-execution/index.ts
+
+      - name: Install isolated PostgreSQL test engine
+        run: npm install --prefix /tmp/dyp-resource-usage-tests @electric-sql/pglite --no-audit --no-fund
+
+      - name: Test resource usage migrations and RLS
+        env:
+          PGLITE_MODULE_PATH: /tmp/dyp-resource-usage-tests/node_modules/@electric-sql/pglite/dist/index.js
+        run: node tests/resource-usage-security.mjs
+
       - name: Build
         run: npm run build

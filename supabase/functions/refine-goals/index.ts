@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
+import { checkAiUsageAllowance, recordAiUsage, releaseAiUsageReservation } from "../_shared/usageMeter.ts";
 import { parseAiJsonObject } from "../_shared/aiJson.ts";
 import { z } from "npm:zod@3";
 
@@ -55,7 +56,8 @@ serve(async (req) => {
       estimatedHoursPerWeek: z.number().min(0).max(168).optional(),
       effortSource: z.enum(['unknown', 'user_confirmed', 'ai_estimate_confirmed']).optional(),
       successDefinition: z.string().trim().max(4000).optional(),
-    }).refine(
+    }
+).refine(
       (value) => !value.startDate || !value.endDate || value.endDate >= value.startDate,
       { message: "Portfolio goal end date cannot be before start date" },
     );
@@ -84,6 +86,7 @@ serve(async (req) => {
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
+
 
     const { originalGoals, questions, responses, targetYear, planningStartDate, portfolioGoal, coachingHistory } = parsedRequest.data;
     const currentDate = new Date().toISOString().slice(0, 10);
@@ -256,6 +259,16 @@ ${portfolioGoal ? `Saved portfolio goal: ${JSON.stringify(portfolioGoal)}` : ""}
 
 Create comprehensive refined goals based on this information.`;
 
+    const usage = await checkAiUsageAllowance(user.id, "refine-goals");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+
+    const aiStartedAt = Date.now();
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -273,6 +286,7 @@ Create comprehensive refined goals based on this information.`;
     });
 
     if (!response.ok) {
+      await releaseAiUsageReservation(usage.reservationId);
       if (response.status === 429) {
         return new Response(
           JSON.stringify({ error: 'Rate limit exceeded. Please try again in a moment.' }),
@@ -291,6 +305,18 @@ Create comprehensive refined goals based on this information.`;
     }
 
     const data = await response.json();
+    const providerUsage = data.usage ?? {};
+    await recordAiUsage({
+      reservationId: usage.reservationId ?? "",
+      featureKey: "refine-goals",
+      provider: "lovable",
+      model: "google/gemini-2.5-flash",
+      inputTokens: Number(providerUsage.prompt_tokens ?? 0),
+      outputTokens: Number(providerUsage.completion_tokens ?? 0),
+      totalTokens: Number(providerUsage.total_tokens ?? 0),
+      durationMs: Date.now() - aiStartedAt,
+      outcome: "success",
+    });
     const refinedText = data.choices?.[0]?.message?.content;
     if (typeof refinedText !== "string") throw new Error("AI returned an empty refinement");
 

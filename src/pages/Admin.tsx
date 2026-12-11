@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, Users, Target, Search, Mail, Calendar, Shield, UserCog, UsersRound, Trash2, Plus, CheckSquare, RefreshCw, Eye, Download, FileText, SlidersHorizontal, Layers3 } from "lucide-react";
+import { Loader2, Users, Target, Search, Mail, Calendar, Shield, UserCog, UsersRound, Trash2, Plus, CheckSquare, RefreshCw, Eye, Download, FileText, SlidersHorizontal, Layers3, Activity } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { format } from "date-fns";
@@ -919,7 +919,7 @@ const Admin = () => {
   return (
     <div className={`min-h-screen ${isUi2 ? "pt-28 pb-16" : "pt-20 pb-12"} font-poppins`}>
       <div className="container mx-auto px-4 max-w-7xl">
-        <div className="mb-5 flex flex-wrap justify-end gap-2"><Button asChild variant="outline"><Link to="/admin/email">Email system</Link></Button><Button asChild variant="outline"><Link to="/admin/testimonials">Participant stories</Link></Button></div>
+        <div className="mb-5 flex flex-wrap justify-end gap-2"><Button asChild variant="outline"><Link to="/admin/usage"><Activity className="mr-2 h-4 w-4" />Resource & AI Usage</Link></Button><Button asChild variant="outline"><Link to="/admin/email">Email system</Link></Button><Button asChild variant="outline"><Link to="/admin/testimonials">Participant stories</Link></Button></div>
         {isUi2 ? (
           <Ui2PageHeader
             eyebrow="Operations console"
