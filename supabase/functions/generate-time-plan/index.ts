@@ -100,7 +100,7 @@ serve(async (req) => {
     const limit = await rateLimit(req, "generate-time-plan", 10, 60, user.id);
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
 
-    const usage = await checkAiUsageAllowance(user.id);
+    const usage = await checkAiUsageAllowance(user.id, "generate-time-plan");
     if (!usage.allowed) {
       return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
         status: 429,
@@ -119,7 +119,7 @@ serve(async (req) => {
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
-      return handleSectionRegeneration(parsedRegeneration.data);
+      return handleSectionRegeneration(parsedRegeneration.data, user.id, usage.reservationId ?? "");
     }
     
     // Otherwise, handle full plan generation
@@ -141,7 +141,7 @@ serve(async (req) => {
   }
 });
 
-async function handleSectionRegeneration(request: RegenerateSectionRequest) {
+async function handleSectionRegeneration(request: RegenerateSectionRequest, userId: string, reservationId: string) {
   const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
   if (!LOVABLE_API_KEY) {
     throw new Error("LOVABLE_API_KEY is not configured");
@@ -278,7 +278,8 @@ Please regenerate the ${request.sectionType} plan section incorporating the user
   const aiResponse = await response.json();
   const providerUsage1 = aiResponse.usage ?? {};
   await recordAiUsage({
-    userId: user.id,
+    reservationId,
+    userId,
     featureKey: "generate-time-plan",
     provider: "lovable",
     model: "google/gemini-2.5-flash",
@@ -566,6 +567,7 @@ Generate a detailed, realistic, and actionable time plan that:
   const aiResponse = await response.json();
   const providerUsage2 = aiResponse.usage ?? {};
   await recordAiUsage({
+    reservationId: usage.reservationId ?? "",
     userId: user.id,
     featureKey: "generate-time-plan",
     provider: "lovable",
