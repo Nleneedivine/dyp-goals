@@ -271,7 +271,6 @@ Please regenerate the ${request.sectionType} plan section incorporating the user
   });
 
   if (!response.ok) {
-    await releaseAiUsageReservation(usage.reservationId);
     await releaseAiUsageReservation(reservationId);
     if (response.status === 429) {
       return new Response(
@@ -555,6 +554,7 @@ Generate a detailed, realistic, and actionable time plan that:
   });
 
   if (!response.ok) {
+    await releaseAiUsageReservation(usage.reservationId);
     if (response.status === 429) {
       return new Response(
         JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
