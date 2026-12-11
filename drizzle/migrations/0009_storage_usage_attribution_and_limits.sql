@@ -55,7 +55,7 @@ begin
   if p_bucket_id = 'payment-proofs' then
     select pe.user_id into v_user_id
     from public.program_enrollments pe
-    where pe.source_submission_id::text = split_part(p_name, '/', 1)
+    where p_name like pe.source_submission_id::text || '/%'
       and pe.user_id is not null
     limit 1;
   -- Public form uploads are stored under <form UUID>/<session UUID>/<file>.
@@ -63,8 +63,7 @@ begin
     select pe.user_id into v_user_id
     from public.program_form_submissions s
     join public.program_enrollments pe on pe.source_submission_id = s.id
-    where s.form_id::text = split_part(p_name, '/', 1)
-      and s.session_id::text = split_part(p_name, '/', 2)
+    where p_name like s.form_id::text || '/' || s.session_id::text || '/%'
       and pe.user_id is not null
     limit 1;
   end if;
@@ -261,11 +260,11 @@ begin
     for v_object in
       select o.id,o.bucket_id,o.name,o.owner,o.owner_id,o.metadata
       from storage.objects o
-      where (o.bucket_id = 'payment-proofs' and split_part(o.name,'/',1) = v_submission_id::text)
+      where (o.bucket_id = 'payment-proofs' and o.name like v_submission_id::text || '/%')
          or (o.bucket_id = 'program-form-uploads' and exists (
            select 1 from public.program_form_submissions s
-           where s.id = v_submission_id and s.session_id::text = split_part(o.name,'/',2)
-             and s.form_id::text = split_part(o.name,'/',1)
+           where s.id = v_submission_id
+             and o.name like s.form_id::text || '/' || s.session_id::text || '/%'
          ))
     loop
       v_bytes := case when v_object.metadata->>'size' ~ '^[0-9]+$' then (v_object.metadata->>'size')::bigint else 0 end;
