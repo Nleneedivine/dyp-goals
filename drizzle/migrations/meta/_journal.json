@@ -57,6 +57,13 @@
       "when": 1796900000000,
       "tag": "0007_resource_usage_metering_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797012000000,
+      "tag": "0008_atomic_ai_usage_reservations",
+      "breakpoints": true
     }
   ]
 }
