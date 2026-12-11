@@ -41,12 +41,7 @@ create policy "Admins can read platform resource usage"
   on public.resource_usage_events
   for select to authenticated
   using (
-    exists (
-      select 1
-      from public.user_roles ur
-      where ur.user_id = (select auth.uid())
-        and ur.role = 'admin'
-    )
+    public.has_role((select auth.uid()), 'admin'::public.app_role)
   );
 
 create table if not exists public.resource_usage_policy (
