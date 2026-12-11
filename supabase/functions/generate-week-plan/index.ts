@@ -126,7 +126,7 @@ serve(async (req) => {
     const limit = await rateLimit(req, "generate-week-plan", 6, 60, user.id);
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
 
-    const usage = await checkAiUsageAllowance(user.id);
+    const usage = await checkAiUsageAllowance(user.id, "generate-week-plan");
     if (!usage.allowed) {
       return new Response(JSON.stringify({
         error: "AI_USAGE_LIMIT_REACHED",
@@ -344,6 +344,7 @@ Draft only the missing execution work for this week.`;
     const data = await response.json();
     const providerUsage = data.usage ?? {};
     await recordAiUsage({
+      reservationId: usage.reservationId ?? "",
       userId: user.id,
       featureKey: "generate-week-plan",
       provider: "lovable",
