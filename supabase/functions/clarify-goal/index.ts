@@ -254,7 +254,6 @@ Return exactly:
     const providerUsage = data.usage ?? {};
     await recordAiUsage({
       reservationId: usage.reservationId ?? "",
-      userId: user.id,
       featureKey: "clarify-goal",
       provider: "lovable",
       model: "google/gemini-2.5-flash",
