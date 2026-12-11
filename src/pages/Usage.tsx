@@ -132,7 +132,7 @@ const Usage = () => {
                   <div className="space-y-3">
                     {events.slice(0, 30).map((event) => (
                       <div key={event.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3 last:border-0">
-                        <div><p className="font-medium text-sm">{event.feature_key.replaceAll("-", " ")}</p><p className="text-xs text-muted-foreground">{new Date(event.created_at).toLocaleString()}</p></div>
+                        <div><p className="font-medium text-sm">{event.feature_key.replace(/-/g, " ")}</p><p className="text-xs text-muted-foreground">{new Date(event.created_at).toLocaleString()}</p></div>
                         <div className="flex items-center gap-2"><Badge variant={event.outcome === "success" ? "secondary" : "outline"}>{event.outcome}</Badge>{event.event_type === "ai_request" && <span className="text-xs text-muted-foreground">{fmt(Number(event.total_tokens ?? 0))} tokens</span>}</div>
                       </div>
                     ))}

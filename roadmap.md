@@ -9,3 +9,11 @@
 - [x] Add routes and featured forms to the home experience
 - [x] Complete responsive pass and verify mobile, tablet, and desktop
 - [x] Validate build, security permissions, and primary user flows
+
+## Resource & AI Usage activation
+- [x] Verify current main, linked backend, migration state, and prerequisites
+- [ ] Apply missing migrations 0007–0009 in order and verify history/schema — blocked: the supported tool requires new migration SQL or a new source file and cannot run existing pending entries alone
+- [ ] Deploy admin usage and all nine metered AI functions from current main — blocked until migrations apply safely
+- [ ] Run safe activation tests with isolated fixtures and clean up test data — isolated suite passed; live tests blocked by migrations
+- [ ] Verify admin and participant usage pages with real backend data — blocked by migrations
+- [x] Run available build, lint, type-check, and tests; record audit results
