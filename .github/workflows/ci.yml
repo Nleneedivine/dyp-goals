@@ -34,6 +34,7 @@ jobs:
       - name: Type-check AI Edge Functions
         run: |
           deno check \
+            supabase/functions/admin-resource-usage/index.ts \
             supabase/functions/analyze-goal-portfolio/index.ts \
             supabase/functions/analyze-goals/index.ts \
             supabase/functions/clarify-goal/index.ts \
