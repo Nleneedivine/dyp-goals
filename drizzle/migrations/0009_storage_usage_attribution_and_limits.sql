@@ -114,7 +114,7 @@ begin
     perform pg_advisory_xact_lock(hashtextextended(v_new_user::text || ':storage', 0));
     select coalesce(bytes_used, 0) into v_current_bytes
     from public.resource_usage_storage_balances where user_id = v_new_user;
-    v_current_bytes := greatest(0, v_current_bytes - v_old_bytes) + v_new_bytes;
+    v_current_bytes := greatest(0, coalesce(v_current_bytes, 0) - v_old_bytes) + v_new_bytes;
 
     select * into v_policy from public.resource_usage_policy where policy_key = 'default';
     select * into v_override from public.resource_usage_user_overrides where user_id = v_new_user;
@@ -179,7 +179,7 @@ begin
   if v_new_user is not null then
     select coalesce(bytes_used, 0) into v_current_bytes
     from public.resource_usage_storage_balances where user_id = v_new_user;
-    v_current_bytes := v_current_bytes + v_new_bytes;
+    v_current_bytes := coalesce(v_current_bytes, 0) + v_new_bytes;
 
     select * into v_policy from public.resource_usage_policy where policy_key = 'default';
     select * into v_override from public.resource_usage_user_overrides where user_id = v_new_user;
