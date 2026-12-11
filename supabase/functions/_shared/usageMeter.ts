@@ -52,6 +52,7 @@ export async function checkAiUsageAllowance(userId: string, featureKey = "unknow
 
 export async function recordAiUsage(input: {
   reservationId: string;
+  featureKey?: string;
   inputTokens?: number;
   outputTokens?: number;
   totalTokens?: number;
