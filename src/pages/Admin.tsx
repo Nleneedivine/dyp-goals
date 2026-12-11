@@ -926,6 +926,7 @@ const Admin = () => {
             title="Admin Dashboard"
             description="Monitor participation, manage accountability, review goal activity and control the GOALS experience."
             icon={Shield}
+            actionsBelow
             actions={
               <>
                 <Button asChild variant="outline">
