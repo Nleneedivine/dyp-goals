@@ -308,7 +308,6 @@ Create comprehensive refined goals based on this information.`;
     const providerUsage = data.usage ?? {};
     await recordAiUsage({
       reservationId: usage.reservationId ?? "",
-      userId: user.id,
       featureKey: "refine-goals",
       provider: "lovable",
       model: "google/gemini-2.5-flash",
