@@ -584,27 +584,6 @@ create trigger resource_usage_storage_meter
  then (o.metadata->>'size')::bigint else 0 end) > 0
 on conflict (user_id) do nothing;
 
-create unique index if not exists resource_usage_storage_baseline_unique_idx
-  on public.resource_usage_events(user_id)
-  where feature_key = 'storage-baseline';
-
-insert into public.resource_usage_events(user_id, event_type, feature_key, bytes_delta, outcome)
-select
-  coalesce(
-    case when o.owner_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then o.owner_id::uuid end,
-    o.owner
-  ) as user_id,
-  'storage_upload',
-  'storage-baseline',
-  sum(case when o.metadata->>'size' ~ '^[0-9]+$' then (o.metadata->>'size')::bigint else 0 end),
-  'success'
-from storage.objects o
-where o.owner is not null
-   or o.owner_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-group by 1
-having sum(case when o.metadata->>'size' ~ '^[0-9]+$' then (o.metadata->>'size')::bigint else 0 end) > 0
-on conflict (user_id) where feature_key = 'storage-baseline' do nothing;
-
 create or replace function public.meter_participant_storage_object()
 returns trigger
 language plpgsql
