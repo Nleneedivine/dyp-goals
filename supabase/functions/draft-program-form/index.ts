@@ -22,12 +22,13 @@ Deno.serve(async (req) => {
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
     const parsed = BodySchema.safeParse(await req.json());
     if (!parsed.success) return jsonResponse({ error: "Describe the program in at least 20 characters." }, 400);
-    const usage = await checkAiUsageAllowance(user.id, "draft-program-form");
-    if (!usage.allowed) return jsonResponse({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }, 429);
     const apiKey = Deno.env.get("LOVABLE_API_KEY");
     if (!apiKey) return jsonResponse({ error: "Lovable AI is not configured." }, 401);
 
     const prompt = `Create a concise application form draft for this program: ${parsed.data.description}\nReturn only JSON with this shape: {"title":"string","description":"string","fields":[{"field_type":"text|textarea|email|phone|number|date|dropdown|multi_select|checkbox|radio|file|rating|section","label":"string","helper_text":"string","placeholder":"string","required":true,"options":["string"]}]}. Use 6-12 purposeful fields. Every object property must be present. Use [] for options when not applicable.`;
+    const usage = await checkAiUsageAllowance(user.id, "draft-program-form");
+    if (!usage.allowed) return jsonResponse({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }, 429);
+
     const aiStartedAt = Date.now();
     const response = await fetch("https://ai.gateway.lovable.dev/v1/responses", {
       method: "POST",
