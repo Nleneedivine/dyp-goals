@@ -13,6 +13,12 @@ type UsageDecision = {
   warningPercent: number;
 };
 
+function nonNegative(value: number | undefined, integer = false): number {
+  const parsed = Number(value ?? 0);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return integer ? Math.floor(parsed) : parsed;
+}
+
 function serviceClient() {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -64,17 +70,17 @@ export async function recordAiUsage(input: {
 }) {
   if (!input.reservationId) throw new Error("AI usage reservation is required");
   const admin = serviceClient();
-  const inputTokens = Math.max(0, Math.floor(input.inputTokens ?? 0));
-  const outputTokens = Math.max(0, Math.floor(input.outputTokens ?? 0));
-  const reportedTotal = Math.max(0, Math.floor(input.totalTokens ?? 0));
+  const inputTokens = nonNegative(input.inputTokens, true);
+  const outputTokens = nonNegative(input.outputTokens, true);
+  const reportedTotal = nonNegative(input.totalTokens, true);
   const totalTokens = reportedTotal > 0 ? reportedTotal : inputTokens + outputTokens;
   const { error } = await admin.rpc("finalize_ai_usage", {
     p_reservation_id: input.reservationId,
     p_input_tokens: inputTokens,
     p_output_tokens: outputTokens,
     p_total_tokens: totalTokens,
-    p_estimated_cost_usd: Math.max(0, input.estimatedCostUsd ?? 0),
-    p_duration_ms: input.durationMs == null ? null : Math.max(0, Math.floor(input.durationMs)),
+    p_estimated_cost_usd: nonNegative(input.estimatedCostUsd),
+    p_duration_ms: input.durationMs == null ? null : nonNegative(input.durationMs, true),
     p_provider: input.provider ?? "lovable",
     p_model: input.model ?? null,
     p_outcome: input.outcome ?? "success",
