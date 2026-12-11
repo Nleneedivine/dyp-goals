@@ -91,6 +91,8 @@ const Usage = () => {
   const tokenLimit = Number(policy?.monthly_ai_tokens ?? 300000);
   const requestPercent = requestLimit > 0 ? Math.min(100, requestCount / requestLimit * 100) : 100;
   const tokenPercent = tokenLimit > 0 ? Math.min(100, tokenCount / tokenLimit * 100) : 100;
+  const warningPercent = Number(policy?.warning_percent ?? 80);
+  const nearingLimit = requestPercent >= warningPercent || tokenPercent >= warningPercent || storagePercent >= warningPercent;
   const fmt = (value: number) => new Intl.NumberFormat().format(value);
   const monthLabel = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(new Date());
 
@@ -112,6 +114,8 @@ const Usage = () => {
           <Card><CardContent className="py-8 text-center text-muted-foreground">{error}</CardContent></Card>
         ) : (
           <>
+            {policy?.ai_enabled === false && <p className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm" role="status">AI features are currently paused by the platform administrator.</p>}
+            {nearingLimit && <p className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm" role="status">You are approaching or have reached a resource limit ({warningPercent}% warning threshold). Check your usage before starting another AI task or uploading more files.</p>}
             <div className="grid gap-4 md:grid-cols-3">
               <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium flex items-center gap-2"><Sparkles className="h-4 w-4 text-primary" />AI requests</CardTitle></CardHeader><CardContent><div className="text-3xl font-bold tabular-nums">{fmt(requestCount)}</div><p className="text-xs text-muted-foreground mt-1">of {fmt(requestLimit)} monthly requests</p><Progress className="mt-3" value={requestPercent} /></CardContent></Card>
               <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium flex items-center gap-2"><Activity className="h-4 w-4 text-primary" />AI tokens</CardTitle></CardHeader><CardContent><div className="text-3xl font-bold tabular-nums">{fmt(tokenCount)}</div><p className="text-xs text-muted-foreground mt-1">of {fmt(tokenLimit)} monthly tokens</p><Progress className="mt-3" value={tokenPercent} /></CardContent></Card>
