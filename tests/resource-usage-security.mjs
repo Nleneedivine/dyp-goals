@@ -74,14 +74,17 @@ await db.exec(`
     using (public.is_chat_group_member(auth.uid(), group_id) or user_id = auth.uid());
 `);
 
-const migrations = [
+for (const name of [
   '0007_resource_usage_metering_foundation.sql',
   '0008_atomic_ai_usage_reservations.sql',
-  '0009_storage_usage_attribution_and_limits.sql',
-];
-for (const name of migrations) {
+]) {
   await db.exec(readFileSync(new URL(`../drizzle/migrations/${name}`, import.meta.url), 'utf8'));
 }
+
+// A pre-existing object is seeded before migration 0009 installs its trigger.
+await db.exec(`insert into storage.objects(owner,owner_id,bucket_id,name,metadata)
+  values ('${userA}','${userA}','private','existing.bin','{"size":20}')`);
+await db.exec(readFileSync(new URL('../drizzle/migrations/0009_storage_usage_attribution_and_limits.sql', import.meta.url), 'utf8'));
 
 async function asRole(role, userId = '') {
   await db.exec('reset role');
