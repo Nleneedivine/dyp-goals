@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 type UsageDecision = {
   allowed: boolean;
   reason?: "ai_disabled" | "monthly_request_limit" | "monthly_token_limit" | "monthly_cost_limit";
+  reservationId?: string;
   requestsUsed: number;
   requestsLimit: number;
   tokensUsed: number;
@@ -19,94 +20,65 @@ function serviceClient() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-export async function checkAiUsageAllowance(userId: string): Promise<UsageDecision> {
+/**
+ * Atomically reserves one request and a conservative token budget in Postgres.
+ * The reservation is serialized per participant/month by the database RPC.
+ */
+export async function checkAiUsageAllowance(userId: string, featureKey = "unknown"): Promise<UsageDecision> {
   const admin = serviceClient();
-  const [{ data: policy, error: policyError }, { data: override, error: overrideError }] = await Promise.all([
-    admin.from("resource_usage_policy").select("*").eq("policy_key", "default").maybeSingle(),
-    admin.from("resource_usage_user_overrides").select("*").eq("user_id", userId).maybeSingle(),
-  ]);
-  if (policyError || overrideError) {
-    console.error("Usage policy lookup failed", policyError ?? overrideError);
+  const { data, error } = await admin.rpc("reserve_ai_usage", {
+    p_user_id: userId,
+    p_feature_key: featureKey,
+    p_reserved_tokens: 12000,
+  });
+  if (error || !data) {
+    console.error("Atomic AI usage reservation failed", error);
     throw new Error("Usage controls are temporarily unavailable");
   }
 
-  const effective = {
-    aiEnabled: override?.ai_enabled ?? policy?.ai_enabled ?? true,
-    requestsLimit: Number(override?.monthly_ai_requests ?? policy?.monthly_ai_requests ?? 120),
-    tokensLimit: Number(override?.monthly_ai_tokens ?? policy?.monthly_ai_tokens ?? 300000),
-    costLimit: Number(override?.monthly_ai_cost_usd ?? policy?.monthly_ai_cost_usd ?? 2),
-    hardLimit: override?.hard_limit_enabled ?? policy?.hard_limit_enabled ?? true,
-    warningPercent: Number(policy?.warning_percent ?? 80),
+  return {
+    allowed: Boolean(data.allowed),
+    reason: data.reason,
+    reservationId: data.reservationId,
+    requestsUsed: Number(data.requestsUsed ?? 0),
+    requestsLimit: Number(data.requestsLimit ?? 120),
+    tokensUsed: Number(data.tokensUsed ?? 0),
+    tokensLimit: Number(data.tokensLimit ?? 300000),
+    costUsed: Number(data.costUsed ?? 0),
+    costLimit: Number(data.costLimit ?? 2),
+    warningPercent: Number(data.warningPercent ?? 80),
   };
-
-  const now = new Date();
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-  const { data: events, error: eventsError } = await admin
-    .from("resource_usage_events")
-    .select("input_tokens,output_tokens,total_tokens,estimated_cost_usd")
-    .eq("user_id", userId)
-    .eq("event_type", "ai_request")
-    .gte("created_at", monthStart);
-  if (eventsError) {
-    console.error("Usage history lookup failed", eventsError);
-    throw new Error("Usage controls are temporarily unavailable");
-  }
-
-  const rows = events ?? [];
-  const requestsUsed = rows.length;
-  const tokensUsed = rows.reduce((sum, row) => sum + Number(row.total_tokens ?? 0), 0);
-  const costUsed = rows.reduce((sum, row) => sum + Number(row.estimated_cost_usd ?? 0), 0);
-  const base = {
-    requestsUsed, requestsLimit: effective.requestsLimit,
-    tokensUsed, tokensLimit: effective.tokensLimit,
-    costUsed, costLimit: effective.costLimit,
-    warningPercent: effective.warningPercent,
-  };
-
-  if (!effective.aiEnabled) return { ...base, allowed: false, reason: "ai_disabled" };
-  if (effective.hardLimit && requestsUsed >= effective.requestsLimit) {
-    return { ...base, allowed: false, reason: "monthly_request_limit" };
-  }
-  if (effective.hardLimit && tokensUsed >= effective.tokensLimit) {
-    return { ...base, allowed: false, reason: "monthly_token_limit" };
-  }
-  if (effective.hardLimit && costUsed >= effective.costLimit) {
-    return { ...base, allowed: false, reason: "monthly_cost_limit" };
-  }
-  return { ...base, allowed: true };
 }
 
 export async function recordAiUsage(input: {
-  userId: string;
-  featureKey: string;
-  provider?: string;
-  model?: string;
+  reservationId: string;
   inputTokens?: number;
   outputTokens?: number;
   totalTokens?: number;
   estimatedCostUsd?: number;
   durationMs?: number;
+  provider?: string;
+  model?: string;
   outcome?: "success" | "error" | "blocked";
 }) {
+  if (!input.reservationId) throw new Error("AI usage reservation is required");
   const admin = serviceClient();
   const inputTokens = Math.max(0, Math.floor(input.inputTokens ?? 0));
   const outputTokens = Math.max(0, Math.floor(input.outputTokens ?? 0));
   const totalTokens = Math.max(0, Math.floor(input.totalTokens ?? inputTokens + outputTokens));
-  const { error } = await admin.from("resource_usage_events").insert({
-    user_id: input.userId,
-    event_type: "ai_request",
-    feature_key: input.featureKey,
-    provider: input.provider ?? "lovable",
-    model: input.model ?? null,
-    input_tokens: inputTokens,
-    output_tokens: outputTokens,
-    total_tokens: totalTokens,
-    estimated_cost_usd: Math.max(0, input.estimatedCostUsd ?? 0),
-    duration_ms: input.durationMs == null ? null : Math.max(0, Math.floor(input.durationMs)),
-    outcome: input.outcome ?? "success",
+  const { error } = await admin.rpc("finalize_ai_usage", {
+    p_reservation_id: input.reservationId,
+    p_input_tokens: inputTokens,
+    p_output_tokens: outputTokens,
+    p_total_tokens: totalTokens,
+    p_estimated_cost_usd: Math.max(0, input.estimatedCostUsd ?? 0),
+    p_duration_ms: input.durationMs == null ? null : Math.max(0, Math.floor(input.durationMs)),
+    p_provider: input.provider ?? "lovable",
+    p_model: input.model ?? null,
+    p_outcome: input.outcome ?? "success",
   });
   if (error) {
-    console.error("Could not record AI usage", error);
+    console.error("Could not finalize AI usage reservation", error);
     throw new Error("Could not record AI usage");
   }
 }
