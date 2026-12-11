@@ -113,13 +113,12 @@ assert.equal((await db.query("select policy_key from public.resource_usage_polic
 await fails("select * from public.resource_usage_user_overrides", 'participants cannot read other users overrides');
 await fails(`insert into public.resource_usage_events(user_id,event_type,feature_key) values ('${userA}','ai_request','fake')`, 'participants cannot forge usage events');
 
-// A pre-existing object is attributed when its owner is known.
-await db.exec(`insert into storage.objects(owner,owner_id,bucket_id,name,metadata)
-  values ('${userA}','${userA}','private','existing.bin','{"size":20}')`);
+// The pre-existing object inserted before migration 0009 is attributed by its backfill.
+await asRole('service_role');
+assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 20);
 await db.query("update public.resource_usage_policy set monthly_storage_bytes=100 where policy_key='default'");
 
 // Atomic reservation and settlement.
-await asRole('service_role');
 let reservation = await scalar(`select public.reserve_ai_usage('${userA}'::uuid,'test-feature',12000) as result`);
 assert.equal(reservation.result.allowed, true);
 const reservationId = reservation.result.reservationId;
