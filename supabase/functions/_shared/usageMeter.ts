@@ -84,3 +84,13 @@ export async function recordAiUsage(input: {
     throw new Error("Could not record AI usage");
   }
 }
+
+/** Release a reservation when the AI gateway explicitly rejects the request. */
+export async function releaseAiUsageReservation(reservationId?: string) {
+  if (!reservationId) return;
+  const admin = serviceClient();
+  const { error } = await admin.rpc("release_ai_usage_reservation", {
+    p_reservation_id: reservationId,
+  });
+  if (error) console.error("Could not release AI usage reservation", error);
+}
