@@ -2,7 +2,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
-import { checkAiUsageAllowance, recordAiUsage } from "../_shared/usageMeter.ts";
+import { checkAiUsageAllowance, recordAiUsage, releaseAiUsageReservation } from "../_shared/usageMeter.ts";
 
 const BodySchema = z.object({ description: z.string().trim().min(20).max(4000) });
 
@@ -35,6 +35,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({ model: "openai/gpt-6-astra", input: prompt, stream: true, reasoning: { effort: "medium", summary: "auto" }, include: ["reasoning.encrypted_content"], text: { format: { type: "json_object" } } }),
     });
     if (!response.ok) {
+      await releaseAiUsageReservation(usage.reservationId);
       const message = await response.text();
       return jsonResponse({ error: message || "AI drafting failed." }, response.status);
     }
