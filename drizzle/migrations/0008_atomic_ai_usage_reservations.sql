@@ -49,11 +49,14 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended(p_user_id::text || ':' || v_month_start::text, 0));
+  update public.resource_usage_reservations
+  set status = 'released', completed_at = now()
+  where user_id = p_user_id and status = 'pending' and expires_at <= now();
 
   select * into v_policy from public.resource_usage_policy where policy_key = 'default';
   select * into v_override from public.resource_usage_user_overrides where user_id = p_user_id;
 
-  v_ai_enabled := coalesce(v_override.ai_enabled, v_policy.ai_enabled, true);
+  v_ai_enabled := coalesce(v_policy.ai_enabled, true) and coalesce(v_override.ai_enabled, true);
   v_hard_limit := coalesce(v_override.hard_limit_enabled, v_policy.hard_limit_enabled, true);
   v_request_limit := coalesce(v_override.monthly_ai_requests, v_policy.monthly_ai_requests, 120);
   v_token_limit := coalesce(v_override.monthly_ai_tokens, v_policy.monthly_ai_tokens, 300000);
