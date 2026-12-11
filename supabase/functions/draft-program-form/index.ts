@@ -6,6 +6,7 @@ import { checkAiUsageAllowance, recordAiUsage, releaseAiUsageReservation } from 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
 const BodySchema = z.object({ description: z.string().trim().min(20).max(4000) });
