@@ -42,13 +42,6 @@ serve(async (req) => {
     const limit = await rateLimit(req, "clarify-goal", 15, 60, user.id);
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
 
-    const usage = await checkAiUsageAllowance(user.id, "clarify-goal");
-    if (!usage.allowed) {
-      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     const HistoryItemSchema = z.object({
       question: z.string().trim().min(1).max(1500),
@@ -136,6 +129,14 @@ serve(async (req) => {
       } else if (focusResult.data?.focus_statement) {
         lifeAreaFocus = focusResult.data.focus_statement;
       }
+    }
+
+    const usage = await checkAiUsageAllowance(user.id, "clarify-goal");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
