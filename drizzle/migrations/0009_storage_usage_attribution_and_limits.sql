@@ -124,9 +124,10 @@ begin
     return new;
   end if;
 
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
 end;
-$$;
+$;
 
 drop trigger if exists resource_usage_storage_meter on storage.objects;
 create trigger resource_usage_storage_meter
