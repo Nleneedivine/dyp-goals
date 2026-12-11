@@ -52,6 +52,8 @@ const AdminUsage = () => {
   const [overrideAiEnabled, setOverrideAiEnabled] = useState("inherit");
   const [overrideRequests, setOverrideRequests] = useState("");
   const [overrideTokens, setOverrideTokens] = useState("");
+  const [overrideCost, setOverrideCost] = useState("");
+  const [overrideHardLimit, setOverrideHardLimit] = useState("inherit");
   const [overrideStorage, setOverrideStorage] = useState("");
   const [saving, setSaving] = useState(false);
   const [controlMessage, setControlMessage] = useState("");
@@ -121,6 +123,8 @@ const AdminUsage = () => {
         ai_enabled: overrideAiEnabled === "inherit" ? null : overrideAiEnabled === "enabled",
         monthly_ai_requests: overrideRequests.trim() ? Number(overrideRequests) : null,
         monthly_ai_tokens: overrideTokens.trim() ? Number(overrideTokens) : null,
+        monthly_ai_cost_usd: overrideCost.trim() ? Number(overrideCost) : null,
+        hard_limit_enabled: overrideHardLimit === "inherit" ? null : overrideHardLimit === "enabled",
         monthly_storage_bytes: overrideStorage.trim() ? Number(overrideStorage) : null,
         note: "Updated from the admin resource controls",
       };
@@ -132,6 +136,8 @@ const AdminUsage = () => {
       setOverrideUserId("");
       setOverrideRequests("");
       setOverrideTokens("");
+      setOverrideCost("");
+      setOverrideHardLimit("inherit");
       setOverrideStorage("");
       setOverrideAiEnabled("inherit");
       await load();
@@ -215,6 +221,8 @@ const AdminUsage = () => {
                     <label className="text-sm">AI access<select className="mt-1 w-full rounded-md border bg-background px-3 py-2" value={overrideAiEnabled} onChange={(e) => setOverrideAiEnabled(e.target.value)}><option value="inherit">Inherit platform</option><option value="enabled">Enable for participant</option><option value="disabled">Disable for participant</option></select></label>
                     <label className="text-sm">Monthly requests<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" value={overrideRequests} onChange={(e) => setOverrideRequests(e.target.value)} placeholder="Default" /></label>
                     <label className="text-sm">Monthly tokens<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" value={overrideTokens} onChange={(e) => setOverrideTokens(e.target.value)} placeholder="Default" /></label>
+                    <label className="text-sm">Monthly cost cap (USD)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" step="0.01" value={overrideCost} onChange={(e) => setOverrideCost(e.target.value)} placeholder="Default" /></label>
+                    <label className="text-sm">Hard limits<select className="mt-1 w-full rounded-md border bg-background px-3 py-2" value={overrideHardLimit} onChange={(e) => setOverrideHardLimit(e.target.value)}><option value="inherit">Inherit platform</option><option value="enabled">Enforce</option><option value="disabled">Exempt participant</option></select></label>
                     <label className="text-sm">Storage cap (bytes)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0" value={overrideStorage} onChange={(e) => setOverrideStorage(e.target.value)} placeholder="Default" /></label>
                   </div>
                   <Button variant="outline" onClick={() => void saveOverride()} disabled={saving || !overrideUserId.trim()}>Save participant override</Button>
@@ -222,7 +230,7 @@ const AdminUsage = () => {
                 {controlMessage && <p className="text-sm text-muted-foreground" role="status">{controlMessage}</p>}
                 <div className="space-y-2">
                   <h3 className="font-semibold text-sm">Existing overrides ({overrides.length})</h3>
-                  {overrides.length === 0 ? <p className="text-xs text-muted-foreground">No participant overrides configured.</p> : overrides.map((item) => <div key={item.user_id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-xs"><div><p className="font-medium">{item.user_id}</p><p className="text-muted-foreground">AI: {item.ai_enabled === null ? "Inherit" : item.ai_enabled ? "Enabled" : "Disabled"} · Requests: {item.monthly_ai_requests ?? "Default"} · Tokens: {item.monthly_ai_tokens ?? "Default"} · Storage: {item.monthly_storage_bytes ?? "Default"} bytes</p></div><Button size="sm" variant="ghost" disabled={saving} onClick={() => void deleteOverride(item.user_id)}>Remove</Button></div>)}
+                  {overrides.length === 0 ? <p className="text-xs text-muted-foreground">No participant overrides configured.</p> : overrides.map((item) => <div key={item.user_id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-xs"><div><p className="font-medium">{item.user_id}</p><p className="text-muted-foreground">AI: {item.ai_enabled === null ? "Inherit" : item.ai_enabled ? "Enabled" : "Disabled"} · Requests: {item.monthly_ai_requests ?? "Default"} · Tokens: {item.monthly_ai_tokens ?? "Default"} · Cost: {item.monthly_ai_cost_usd ?? "Default"} USD · Storage: {item.monthly_storage_bytes ?? "Default"} bytes · Hard limits: {item.hard_limit_enabled === null ? "Inherit" : item.hard_limit_enabled ? "On" : "Off"}</p></div><Button size="sm" variant="ghost" disabled={saving} onClick={() => void deleteOverride(item.user_id)}>Remove</Button></div>)}
                 </div>
               </CardContent>
             </Card>
