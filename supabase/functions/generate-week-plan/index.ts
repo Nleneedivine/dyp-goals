@@ -126,6 +126,15 @@ serve(async (req) => {
     const limit = await rateLimit(req, "generate-week-plan", 6, 60, user.id);
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, corsHeaders);
 
+    const parsed = RequestSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      console.error("Invalid week-plan request:", parsed.error.flatten());
+      return new Response(JSON.stringify({ error: "Invalid week planning input" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const usage = await checkAiUsageAllowance(user.id, "generate-week-plan");
     if (!usage.allowed) {
       return new Response(JSON.stringify({
@@ -134,15 +143,6 @@ serve(async (req) => {
         usage,
       }), {
         status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const parsed = RequestSchema.safeParse(await req.json());
-    if (!parsed.success) {
-      console.error("Invalid week-plan request:", parsed.error.flatten());
-      return new Response(JSON.stringify({ error: "Invalid week planning input" }), {
-        status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
