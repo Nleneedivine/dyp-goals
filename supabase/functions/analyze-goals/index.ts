@@ -67,13 +67,6 @@ serve(async (req) => {
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
-    const usage = await checkAiUsageAllowance(user.id, "analyze-goals");
-    if (!usage.allowed) {
-      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
 
@@ -130,6 +123,15 @@ Preferred planning start date: ${planningStartDate ?? "not specified"}
 Analyze these goals and return structured JSON as specified:
 
 ${goals}`;
+
+    const usage = await checkAiUsageAllowance(user.id, "analyze-goals");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
 
     const aiStartedAt = Date.now();
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
