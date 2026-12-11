@@ -26,5 +26,23 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check AI Edge Functions
+        run: |
+          deno check \
+            supabase/functions/analyze-goal-portfolio/index.ts \
+            supabase/functions/analyze-goals/index.ts \
+            supabase/functions/clarify-goal/index.ts \
+            supabase/functions/draft-program-form/index.ts \
+            supabase/functions/generate-time-plan/index.ts \
+            supabase/functions/generate-week-plan/index.ts \
+            supabase/functions/goals-guide/index.ts \
+            supabase/functions/refine-goals/index.ts \
+            supabase/functions/replan-execution/index.ts
+
       - name: Build
         run: npm run build
