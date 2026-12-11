@@ -26,7 +26,16 @@ This feature is not production-ready until the checks below pass in a staging da
 - Replace an object with a larger and then smaller file. Confirm only the byte delta is recorded.
 - Set a low participant storage cap and verify an over-limit upload is rejected transactionally without leaving an event or balance change.
 - Run two simultaneous uploads for the same participant and confirm the per-user advisory lock prevents both from exceeding the cap.
-- Confirm ownerless service-role signed uploads are not incorrectly assigned to a participant. Public application and payment-proof flows may require a separate application/session-to-account attribution step after admission.
+- Confirm ownerless service-role signed uploads are not incorrectly assigned to a participant.
+- Confirm `payment-proofs` objects reconcile through the submission ID and `program-form-uploads` objects reconcile through the form/session IDs when `program_enrollments.user_id` is linked.
+- Confirm files from applications that have not yet been linked to a participant account remain unattributed, then reconcile exactly once when the enrollment link is created or updated.
+
+## Automated checks
+
+- GitHub CI runs ESLint and the frontend build.
+- GitHub CI runs `deno check` against the nine AI Edge Functions and the administrator resource-control Edge Function.
+- GitHub CI runs `tests/resource-usage-security.mjs` using an isolated PGlite PostgreSQL instance. It applies migrations 0007–0009 and checks RLS, AI reservations, global disable, storage caps, signed-upload reconciliation and role visibility.
+- These isolated checks are not a substitute for a staging test against the actual Lovable Cloud schema and Storage API.
 
 ## Application verification
 
