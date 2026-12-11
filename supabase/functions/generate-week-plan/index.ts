@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
 import { parseAiJsonObject } from "../_shared/aiJson.ts";
-import { checkAiUsageAllowance, recordAiUsage } from "../_shared/usageMeter.ts";
+import { checkAiUsageAllowance, recordAiUsage, releaseAiUsageReservation } from "../_shared/usageMeter.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -325,6 +325,7 @@ Draft only the missing execution work for this week.`;
     });
 
     if (!response.ok) {
+      await releaseAiUsageReservation(usage.reservationId);
       if (response.status === 429) {
         return new Response(JSON.stringify({ error: "AI_RATE_LIMITED" }), {
           status: 429,
