@@ -112,8 +112,7 @@ serve(async (req) => {
         );
       }
       if (!Deno.env.get("LOVABLE_API_KEY")) throw new Error("LOVABLE_API_KEY is not configured");
-      if (!Deno.env.get("LOVABLE_API_KEY")) throw new Error("LOVABLE_API_KEY is not configured");
-    const usage = await checkAiUsageAllowance(user.id, "generate-time-plan");
+      const usage = await checkAiUsageAllowance(user.id, "generate-time-plan");
       if (!usage.allowed) {
         return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
           status: 429,
