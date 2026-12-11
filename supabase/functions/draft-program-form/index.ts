@@ -1,8 +1,12 @@
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { rateLimit, rateLimitResponse } from "../_shared/rateLimit.ts";
 import { checkAiUsageAllowance, recordAiUsage, releaseAiUsageReservation } from "../_shared/usageMeter.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
 
 const BodySchema = z.object({ description: z.string().trim().min(20).max(4000) });
 
@@ -65,7 +69,6 @@ Deno.serve(async (req) => {
     }
     await recordAiUsage({
       reservationId: usage.reservationId ?? "",
-      userId: user.id,
       featureKey: "draft-program-form",
       provider: "lovable",
       model: "openai/gpt-6-astra",
