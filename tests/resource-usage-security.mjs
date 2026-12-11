@@ -8,6 +8,9 @@ const userA = '11111111-1111-1111-1111-111111111111';
 const userB = '22222222-2222-2222-2222-222222222222';
 const admin = '33333333-3333-3333-3333-333333333333';
 const groupId = '44444444-4444-4444-4444-444444444444';
+const submissionId = '55555555-5555-5555-5555-555555555555';
+const formId = '66666666-6666-6666-6666-666666666666';
+const sessionId = '77777777-7777-7777-7777-777777777777';
 
 await db.exec(`
   create role anon;
@@ -25,6 +28,17 @@ await db.exec(`
 
   create table public.chat_group_members(group_id uuid not null, user_id uuid not null);
   insert into public.chat_group_members values ('${groupId}', '${userB}');
+
+  create table public.program_form_submissions(
+    id uuid primary key,
+    form_id uuid not null,
+    session_id uuid not null
+  );
+  create table public.program_enrollments(
+    source_submission_id uuid unique,
+    user_id uuid
+  );
+  insert into public.program_form_submissions values ('${submissionId}','${formId}','${sessionId}');
   create function public.is_chat_group_member(_user_id uuid, _group_id uuid)
   returns boolean language sql stable security definer set search_path=public
   as $$ select exists(select 1 from public.chat_group_members where user_id=_user_id and group_id=_group_id) $$;
@@ -81,10 +95,15 @@ for (const name of [
   await db.exec(readFileSync(new URL(`../drizzle/migrations/${name}`, import.meta.url), 'utf8'));
 }
 
-// A pre-existing object is seeded before migration 0009 installs its trigger.
-await db.exec(`insert into storage.objects(owner,owner_id,bucket_id,name,metadata)
-  values ('${userA}','${userA}','private','existing.bin','{"size":20}')`);
+// Owned objects and ownerless signed uploads exist before migration 0009.
+await db.exec(`insert into storage.objects(owner,owner_id,bucket_id,name,metadata) values
+  ('${userA}','${userA}','private','existing.bin','{"size":20}'),
+  (null,null,'payment-proofs','${submissionId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg','{"size":30}'),
+  (null,null,'program-form-uploads','${formId}/${sessionId}/field-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.pdf','{"size":40}')`);
 await db.exec(readFileSync(new URL('../drizzle/migrations/0009_storage_usage_attribution_and_limits.sql', import.meta.url), 'utf8'));
+assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 20, 'unlinked applicant uploads are not yet assigned to a participant');
+await db.query(`insert into public.program_enrollments(source_submission_id,user_id) values ('${submissionId}','${userA}')`);
+assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 90, 'signed uploads are attributed when the applicant is linked to an enrollment');
 
 async function asRole(role, userId = '') {
   await db.exec('reset role');
@@ -115,8 +134,8 @@ await fails(`insert into public.resource_usage_events(user_id,event_type,feature
 
 // The pre-existing object inserted before migration 0009 is attributed by its backfill.
 await asRole('service_role');
-assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 20);
-await db.query("update public.resource_usage_policy set monthly_storage_bytes=100 where policy_key='default'");
+assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 90);
+await db.query("update public.resource_usage_policy set monthly_storage_bytes=200 where policy_key='default'");
 
 // Atomic reservation, monthly request/token limits, finalization and release.
 await db.query("update public.resource_usage_policy set monthly_ai_requests=1, monthly_ai_tokens=50000 where policy_key='default'");
@@ -156,15 +175,17 @@ assert.equal(reservation.result.allowed, false);
 assert.equal(reservation.result.reason, 'ai_disabled');
 
 // Restore platform AI and exercise storage insert/update/delete caps.
-await db.query("update public.resource_usage_policy set ai_enabled=true, monthly_storage_bytes=100 where policy_key='default'");
+await db.query("update public.resource_usage_policy set ai_enabled=true, monthly_storage_bytes=200 where policy_key='default'");
 await db.query(`insert into storage.objects(owner,owner_id,bucket_id,name,metadata)
   values ('${userA}','${userA}','private','upload.bin','{"size":60}')`);
-assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 80);
+assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 150);
 await fails(`insert into storage.objects(owner,owner_id,bucket_id,name,metadata)
-  values ('${userA}','${userA}','private','too-large.bin','{"size":25}')`, 'storage cap blocks over-limit upload');
+  values ('${userA}','${userA}','private','too-large.bin','{"size":60}')`, 'storage cap blocks over-limit upload');
 await db.query(`update storage.objects set metadata='{"size":70}' where name='upload.bin'`);
-assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 90);
+assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 160);
 await db.query(`delete from storage.objects where name='upload.bin'`);
+await db.query(`delete from storage.objects where bucket_id='payment-proofs'`);
+await db.query(`delete from storage.objects where bucket_id='program-form-uploads'`);
 assert.equal((await scalar(`select bytes_used from public.resource_usage_storage_balances where user_id='${userA}'`)).bytes_used, 20);
 
 // Participant RLS exposes only their own events and storage balance.
