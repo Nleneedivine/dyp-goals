@@ -44,5 +44,13 @@ jobs:
             supabase/functions/refine-goals/index.ts \
             supabase/functions/replan-execution/index.ts
 
+      - name: Install isolated PostgreSQL test engine
+        run: npm install --prefix /tmp/dyp-resource-usage-tests @electric-sql/pglite --no-audit --no-fund
+
+      - name: Test resource usage migrations and RLS
+        env:
+          PGLITE_MODULE_PATH: /tmp/dyp-resource-usage-tests/node_modules/@electric-sql/pglite/dist/index.js
+        run: node tests/resource-usage-security.mjs
+
       - name: Build
         run: npm run build
