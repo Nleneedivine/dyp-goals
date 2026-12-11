@@ -118,7 +118,7 @@ serve(async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      return handleSectionRegeneration(parsedRegeneration.data, user.id, usage.reservationId ?? "");
+      return handleSectionRegeneration(parsedRegeneration.data, usage.reservationId ?? "");
     }
     
     // Otherwise, handle full plan generation
@@ -137,7 +137,7 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    return handleFullPlanGeneration(parsedQuestionnaire.data);
+    return handleFullPlanGeneration(parsedQuestionnaire.data, usage.reservationId ?? "");
     
   } catch (error) {
     console.error("Error generating time plan:", error);
@@ -148,7 +148,7 @@ serve(async (req) => {
   }
 });
 
-async function handleSectionRegeneration(request: RegenerateSectionRequest, userId: string, reservationId: string) {
+async function handleSectionRegeneration(request: RegenerateSectionRequest, reservationId: string) {
   const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
   if (!LOVABLE_API_KEY) {
     throw new Error("LOVABLE_API_KEY is not configured");
@@ -387,7 +387,7 @@ Please regenerate the ${request.sectionType} plan section incorporating the user
   );
 }
 
-async function handleFullPlanGeneration(questionnaireData: QuestionnaireData) {
+async function handleFullPlanGeneration(questionnaireData: QuestionnaireData, reservationId: string) {
   const currentDate = new Date().toISOString().slice(0, 10);
   const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
   if (!LOVABLE_API_KEY) {
@@ -554,7 +554,7 @@ Generate a detailed, realistic, and actionable time plan that:
   });
 
   if (!response.ok) {
-    await releaseAiUsageReservation(usage.reservationId);
+    await releaseAiUsageReservation(reservationId);
     if (response.status === 429) {
       return new Response(
         JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
@@ -575,7 +575,7 @@ Generate a detailed, realistic, and actionable time plan that:
   const aiResponse = await response.json();
   const providerUsage2 = aiResponse.usage ?? {};
   await recordAiUsage({
-    reservationId: usage.reservationId ?? "",
+    reservationId,
     featureKey: "generate-time-plan",
     provider: "lovable",
     model: "google/gemini-2.5-flash",
