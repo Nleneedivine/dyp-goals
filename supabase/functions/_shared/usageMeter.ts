@@ -66,7 +66,8 @@ export async function recordAiUsage(input: {
   const admin = serviceClient();
   const inputTokens = Math.max(0, Math.floor(input.inputTokens ?? 0));
   const outputTokens = Math.max(0, Math.floor(input.outputTokens ?? 0));
-  const totalTokens = Math.max(0, Math.floor(input.totalTokens ?? inputTokens + outputTokens));
+  const reportedTotal = Math.max(0, Math.floor(input.totalTokens ?? 0));
+  const totalTokens = reportedTotal > 0 ? reportedTotal : inputTokens + outputTokens;
   const { error } = await admin.rpc("finalize_ai_usage", {
     p_reservation_id: input.reservationId,
     p_input_tokens: inputTokens,
