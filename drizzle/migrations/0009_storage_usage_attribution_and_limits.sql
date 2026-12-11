@@ -15,9 +15,7 @@ create policy "Participants can read their storage balance" on public.resource_u
   for select to authenticated using ((select auth.uid()) = user_id);
 drop policy if exists "Admins can read platform storage balances" on public.resource_usage_storage_balances;
 create policy "Admins can read platform storage balances" on public.resource_usage_storage_balances
-  for select to authenticated using (exists (
-    select 1 from public.user_roles ur where ur.user_id = (select auth.uid()) and ur.role = 'admin'
-  ));
+  for select to authenticated using (public.has_role((select auth.uid()), 'admin'::public.app_role));
 
 -- One row per object prevents duplicate metering and makes deletes/overwrites reversible.
 create table if not exists public.resource_usage_storage_objects (
