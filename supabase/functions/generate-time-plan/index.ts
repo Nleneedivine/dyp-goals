@@ -279,7 +279,6 @@ Please regenerate the ${request.sectionType} plan section incorporating the user
   const providerUsage1 = aiResponse.usage ?? {};
   await recordAiUsage({
     reservationId,
-    userId,
     featureKey: "generate-time-plan",
     provider: "lovable",
     model: "google/gemini-2.5-flash",
@@ -568,7 +567,6 @@ Generate a detailed, realistic, and actionable time plan that:
   const providerUsage2 = aiResponse.usage ?? {};
   await recordAiUsage({
     reservationId: usage.reservationId ?? "",
-    userId: user.id,
     featureKey: "generate-time-plan",
     provider: "lovable",
     model: "google/gemini-2.5-flash",
