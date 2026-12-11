@@ -131,13 +131,6 @@ serve(async (req) => {
       }
     }
 
-    const usage = await checkAiUsageAllowance(user.id, "clarify-goal");
-    if (!usage.allowed) {
-      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
@@ -210,6 +203,15 @@ Return exactly:
     const userPrompt = phase === "core"
       ? "Assess whether this goal needs more essential clarification before planning. Ask only what is truly necessary."
       : "Offer a deeper coaching round. Ask optional strategic questions that would materially strengthen the user's thinking without blocking plan creation.";
+
+    const usage = await checkAiUsageAllowance(user.id, "clarify-goal");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
 
     const aiStartedAt = Date.now();
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
