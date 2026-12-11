@@ -87,13 +87,6 @@ serve(async (req) => {
       });
     }
 
-    const usage = await checkAiUsageAllowance(user.id, "goals-guide");
-    if (!usage.allowed) {
-      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     const { data: context, error: contextError } = await supabase.rpc(
       "get_goals_guide_context",
@@ -152,6 +145,15 @@ RULES:
   "target": "one approved target id",
   "ctaLabel": "short button label"
 }`;
+
+    const usage = await checkAiUsageAllowance(user.id, "goals-guide");
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
 
     const aiStartedAt = Date.now();
     const response = await fetch(
