@@ -86,7 +86,18 @@ const AdminUsage = () => {
       setEvents(usage.data ?? []);
       setLimits(controls.data?.policy ?? null);
       setOverrides(controls.data?.overrides ?? []);
-      if (controls.data?.policy) setPolicyDraft(controls.data.policy);
+      if (controls.data?.policy) {
+        const saved = controls.data.policy;
+        setPolicyDraft({
+          ai_enabled: Boolean(saved.ai_enabled),
+          hard_limit_enabled: Boolean(saved.hard_limit_enabled),
+          monthly_ai_requests: Number(saved.monthly_ai_requests ?? 120),
+          monthly_ai_tokens: Number(saved.monthly_ai_tokens ?? 300000),
+          monthly_ai_cost_usd: Number(saved.monthly_ai_cost_usd ?? 2),
+          monthly_storage_bytes: Number(saved.monthly_storage_bytes ?? 104857600),
+          warning_percent: Number(saved.warning_percent ?? 80),
+        });
+      }
       setStorageBalances(storage.data ?? []);
     } catch (err) {
       console.error("Could not load admin resource usage", err);
