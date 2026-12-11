@@ -194,7 +194,6 @@ RULES:
     const providerUsage = payload.usage ?? {};
     await recordAiUsage({
       reservationId: usage.reservationId ?? "",
-      userId: user.id,
       featureKey: "goals-guide",
       provider: "lovable",
       model: "google/gemini-2.5-flash",
