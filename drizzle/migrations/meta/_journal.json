@@ -64,6 +64,13 @@
       "when": 1797012000000,
       "tag": "0008_atomic_ai_usage_reservations",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797015600000,
+      "tag": "0009_storage_usage_attribution_and_limits",
+      "breakpoints": true
     }
   ]
 }
