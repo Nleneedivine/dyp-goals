@@ -87,6 +87,14 @@ serve(async (req) => {
       );
     }
 
+    const usage = await checkAiUsageAllowance(user.id);
+    if (!usage.allowed) {
+      return new Response(JSON.stringify({ error: "AI_USAGE_LIMIT_REACHED", reason: usage.reason, usage }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { originalGoals, questions, responses, targetYear, planningStartDate, portfolioGoal, coachingHistory } = parsedRequest.data;
     const currentDate = new Date().toISOString().slice(0, 10);
 
