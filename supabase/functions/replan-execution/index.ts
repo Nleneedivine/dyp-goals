@@ -275,7 +275,6 @@ Give reviewable replanning options for every queue task.`;
     const providerUsage = data.usage ?? {};
     await recordAiUsage({
       reservationId: usage.reservationId ?? "",
-      userId: user.id,
       featureKey: "replan-execution",
       provider: "lovable",
       model: "google/gemini-2.5-flash",
